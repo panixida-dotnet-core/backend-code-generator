@@ -143,6 +143,8 @@ Child read use cases, projections, and mappers live under the aggregate feature.
 
 The aggregate's `ReadDbModel` declares child collections as `ICollection<T>`. It includes child models from the current generation run and configured child model files that already exist. When adding or removing a child collection, regenerate or edit the aggregate read model as well. If an older child model declares the collection in a partial aggregate class, update both generated files together. Non-nullable strings in read database models are initialized with `string.Empty`.
 
+Read database models group scalar properties (including flattened value objects and foreign keys), primitive collections, reference navigations, and collection navigations in that order. A single blank line separates consecutive nonempty groups. Primitive collections support one-dimensional arrays, `List<T>`, and the standard generic sequence and list interfaces implemented by `List<T>`. The generator preserves the collection and element nullability and initializes non-nullable collection properties to an empty collection.
+
 The child read database model uses its domain entity name, so `ProductVariantReadDbModel` and `ProductVariant` both map to `product_variants` by convention. When upgrading an existing configuration, remove `children[].resource`. If it renamed generated types, replace those files and remove the old read-context configuration call.
 
 Select `Filter` and `FilterValidator` to generate the feature's `IFilter` record and FluentValidation validator under `Application/<Feature>/Common/Filters`. Use `ChildFilter` and `ChildFilterValidator` for a child feature. These artifacts can be generated independently of read operations.

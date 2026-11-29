@@ -9,6 +9,7 @@ public sealed class FieldModelTests
     [Theory(DisplayName = "Reject unsupported fields and compound factories with unmatched components")]
     [InlineData(nameof(FieldSamples.PrivateValue))]
     [InlineData(nameof(FieldSamples.GenericValue))]
+    [InlineData(nameof(FieldSamples.UnsupportedCollection))]
     [InlineData(nameof(FieldSamples.WriteOnlyValue))]
     [InlineData(nameof(FieldSamples.PrivateGetterValue))]
     [InlineData(nameof(FieldSamples.StaticValue))]

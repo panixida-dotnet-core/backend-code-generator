@@ -199,12 +199,18 @@ public sealed class GenerationTests
         variantConfiguration.ShouldNotContain("fromDataAnnotation");
         var productReadDbModel = ReadGenerated("ProductReadDbModel.cs");
         productReadDbModel.ShouldContain("public sealed class ProductReadDbModel : AuditableReadDbModel<Guid>");
-        productReadDbModel.ShouldContain("public string Name { get; set; } = string.Empty;");
-        productReadDbModel.ShouldContain("public string Kind { get; set; } = string.Empty;");
-        productReadDbModel.ShouldContain("public string? Description { get; set; }");
-        productReadDbModel.ShouldContain("public decimal? ListPriceAmount");
-        productReadDbModel.ShouldContain("public string? ListPriceCurrency { get; set; }");
-        productReadDbModel.ShouldContain("public ICollection<ProductVariantReadDbModel> Variants { get; set; } = [];");
+        productReadDbModel.ShouldContain(
+            """
+            {
+                public string Name { get; set; } = string.Empty;
+                public string Kind { get; set; } = string.Empty;
+                public string? Description { get; set; }
+                public decimal? ListPriceAmount { get; set; }
+                public string? ListPriceCurrency { get; set; }
+
+                public ICollection<ProductVariantReadDbModel> Variants { get; set; } = [];
+            }
+            """.ReplaceLineEndings("\n"));
         productReadDbModel.ShouldNotContain("required ");
         var variantReadDbModel = ReadGenerated("ProductVariantReadDbModel.cs");
         variantReadDbModel.ShouldContain("public sealed class ProductVariantReadDbModel : ReadDbModel<Guid>");
@@ -216,13 +222,20 @@ public sealed class GenerationTests
         variantReadDbModel.ShouldNotContain("[Table(");
         variantReadDbModel.ShouldNotContain("ToTable(");
         variantReadDbModel.ShouldNotContain("public Guid Id");
-        variantReadDbModel.ShouldContain("public Guid ProductId");
-        variantReadDbModel.ShouldContain("public ProductReadDbModel? Product");
-        variantReadDbModel.ShouldContain("public decimal PriceAmount");
-        variantReadDbModel.ShouldContain("public string Sku { get; set; } = string.Empty;");
-        variantReadDbModel.ShouldContain("public string PriceCurrency { get; set; } = string.Empty;");
-        variantReadDbModel.ShouldContain("public decimal? DiscountAmount");
-        variantReadDbModel.ShouldContain("public string? DiscountCurrency { get; set; }");
+        variantReadDbModel.ShouldContain(
+            """
+            {
+                public Guid ProductId { get; set; }
+                public string Sku { get; set; } = string.Empty;
+                public decimal PriceAmount { get; set; }
+                public string PriceCurrency { get; set; } = string.Empty;
+                public decimal? DiscountAmount { get; set; }
+                public string? DiscountCurrency { get; set; }
+                public int Stock { get; set; }
+
+                public ProductReadDbModel? Product { get; set; }
+            }
+            """.ReplaceLineEndings("\n"));
         variantConfiguration.ShouldNotContain("global::");
         code.ShouldContain(source => source.Contains(".RequireAuthorization();", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("DeleteProductMapper.ToCommand(id: id)", StringComparison.Ordinal));
@@ -332,7 +345,8 @@ public sealed class GenerationTests
             .Replace("ProductId = productId;", "OwnerId = productId;", StringComparison.Ordinal)
             .Replace("public ProductId ProductId", "public ProductId OwnerId", StringComparison.Ordinal)
             .Replace("productId", "ownerId", StringComparison.Ordinal)
-            .Replace("    public ProductSku Sku", "    public string? Product { get; private set; }\n    public ProductSku Sku",
+            .Replace("    public ProductSku Sku",
+                "    public string? Product { get; private set; }\n    public string[] Labels { get; private set; } = [];\n    public ProductSku Sku",
                 StringComparison.Ordinal));
         const string aggregate = ScratchBackend.DomainDirectory + "/Products/Product.cs";
         backend.Write(aggregate, backend.Read(aggregate).Replace("ProductVariant.Create(productId:", "ProductVariant.Create(ownerId:",
@@ -343,10 +357,92 @@ public sealed class GenerationTests
 
         var source = backend.Read(files.Single(file => Path.GetFileName(file.Path) == "ProductVariantReadDbModel.cs").Path);
         source.ShouldContain("ProductVariantReadDbModel : ReadDbModel<Guid>");
-        source.ShouldContain("[ForeignKey(nameof(OwnerId))]");
-        source.ShouldContain("public ProductReadDbModel? ParentProduct1");
+        source.ShouldContain(
+            """
+                public int Stock { get; set; }
+
+                public string[] Labels { get; set; } = [];
+
+                [ForeignKey(nameof(OwnerId))]
+                public ProductReadDbModel? ParentProduct1 { get; set; }
+            }
+            """.ReplaceLineEndings("\n"));
         source.ShouldNotContain("ReadDbModelConfiguration");
         await backend.RunLayerAsync("Infrastructure", backend.Read("tools/Generator/VerifyChildReadMapping.cs"));
+    }
+
+    [Fact(DisplayName = "Group scalar and primitive collection properties without extra blank lines")]
+    public async Task GroupsPrimitiveCollectionsInReadDbModels()
+    {
+        using var backend = new ScratchBackend();
+        const string aggregate = ScratchBackend.DomainDirectory + "/Warehouses/Warehouse.cs";
+        backend.Write(aggregate, backend.Read(aggregate)
+            .Replace("    public string Name", """
+                    public string[] Tags { get; private set; } = [];
+                    public List<int?>? Thresholds { get; private set; }
+                    public IReadOnlyCollection<string?> Aliases { get; private set; } = [];
+                    public string Name
+                """, StringComparison.Ordinal)
+            .Replace("Update(string name)", "Update(string name, string[] tags)", StringComparison.Ordinal)
+            .Replace("return Result.Success();", "Tags = tags;\n        return Result.Success();", StringComparison.Ordinal));
+        var job = ScratchBackend.Job(
+            "Configuration", "IRepository", "ReadDbModel", "DetailsReadModel", "DetailsReadModelMapper", "UpdateCommand", "UpdateHandler");
+        var model = job["models"]![0]!.AsObject();
+        model["aggregate"] = $"{ScratchBackend.ModuleName}.Domain.Warehouses.Warehouse";
+        model["route"] = "warehouses";
+        model["detailsFields"] = new JsonArray("Id", "Name", "Tags", "Thresholds", "Aliases");
+        model["listFields"] = new JsonArray("Id");
+        model.Remove("children");
+
+        var files = await backend.RunAsync(job);
+
+        var readModel = files.Single(file => Path.GetFileName(file.Path) == "WarehouseReadDbModel.cs");
+        backend.Read(readModel.Path).ShouldContain(
+            """
+            {
+                public string Name { get; set; } = string.Empty;
+
+                public string[] Tags { get; set; } = [];
+                public List<int?>? Thresholds { get; set; }
+                public IReadOnlyCollection<string?> Aliases { get; set; } = [];
+            }
+            """.ReplaceLineEndings("\n"));
+        var command = files.Single(file => Path.GetFileName(file.Path) == "UpdateWarehouseCommand.cs");
+        backend.Read(command.Path).ShouldContain("string[] Tags");
+
+        await backend.RunLayerAsync("Infrastructure", """
+            using Microsoft.EntityFrameworkCore;
+
+            using Organization.Product.Module.Domain.Warehouses;
+            using Organization.Product.Module.Infrastructure.Persistence.Core;
+            using Organization.Product.Module.Infrastructure.Persistence.Features.Warehouses.Read.DbModels;
+
+            const string connection = "Host=localhost;Database=code_generator_fixture";
+            using var write = new ModuleWriteDbContext(new DbContextOptionsBuilder<ModuleWriteDbContext>()
+                .UseNpgsql(connection)
+                .UseSnakeCaseNamingConvention()
+                .Options, []);
+            using var read = new ModuleReadDbContext(new DbContextOptionsBuilder<ModuleReadDbContext>()
+                .UseNpgsql(connection)
+                .UseSnakeCaseNamingConvention()
+                .Options);
+
+            var writeEntity = write.Model.FindEntityType(typeof(Warehouse))!;
+            var readEntity = read.Model.FindEntityType(typeof(WarehouseReadDbModel))!;
+            foreach (var (name, storeType) in new[]
+            {
+                (nameof(Warehouse.Tags), "text[]"),
+                (nameof(Warehouse.Thresholds), "integer[]"),
+                (nameof(Warehouse.Aliases), "text[]")
+            })
+            {
+                if (writeEntity.FindProperty(name)?.GetColumnType() != storeType
+                    || readEntity.FindProperty(name)?.GetColumnType() != storeType)
+                {
+                    throw new InvalidOperationException($"Unexpected mapping for {name}.");
+                }
+            }
+            """);
     }
 
     [Theory(DisplayName = "Generate aggregate relationships for planned and existing child configurations")]

@@ -11,6 +11,7 @@ internal sealed record CodeField(
     bool NullableStruct = false)
 {
     public bool Composite => Components is not null;
+    public bool PrimitiveCollection { get; init; }
 
     public string? ParameterName { get; init; }
     public bool BindsDomainValue { get; init; }

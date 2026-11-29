@@ -8,7 +8,7 @@
    read_model = contract == " : IReadModel" -}}
 {{ if read_model }}{{ access }} sealed record {{ dto_name }}{{ contract }}
 {
-{{ for item in fields }}    public {{ if !item.optional && (item.composite || item.required_string) }}required {{ end }}{{ if item.composite }}{{ item.name }}Value{{ if item.optional }}?{{ end }}{{ else }}{{ item.type }}{{ end }} {{ item.name }} { get; init; }
+{{ for item in fields }}    public {{ if !item.optional && (item.composite || item.required_string || item.primitive_collection) }}required {{ end }}{{ if item.composite }}{{ item.name }}Value{{ if item.optional }}?{{ end }}{{ else }}{{ item.type }}{{ end }} {{ item.name }} { get; init; }
 {{ end }}{{ if has_compound }}
 {{ end }}{{ else }}{{ access }} sealed record {{ dto_name }}({{ if fields.size > 0 }}
 {{ if with_parent }}    Guid ParentId,

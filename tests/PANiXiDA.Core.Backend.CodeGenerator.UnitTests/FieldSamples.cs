@@ -8,6 +8,7 @@ internal sealed class FieldSamples
 
     public int? NullableCount { get; init; }
 
+    public List<object> UnsupportedCollection { get; init; } = [];
 
     public PrivateValue PrivateValue { get; init; } = default!;
 

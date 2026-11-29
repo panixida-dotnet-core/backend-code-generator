@@ -24,6 +24,16 @@ internal static class CodeFieldFactory
         [typeof(DateTimeOffset)] = nameof(DateTimeOffset)
     };
 
+    private static readonly Dictionary<Type, string> s_collectionNames = new()
+    {
+        [typeof(List<>)] = nameof(List<>),
+        [typeof(IList<>)] = nameof(IList<>),
+        [typeof(ICollection<>)] = nameof(ICollection<>),
+        [typeof(IReadOnlyList<>)] = nameof(IReadOnlyList<>),
+        [typeof(IReadOnlyCollection<>)] = nameof(IReadOnlyCollection<>),
+        [typeof(IEnumerable<>)] = nameof(IEnumerable<>)
+    };
+
     internal static CodeField[] GetFields(Type entity, NullabilityInfoContext nullability, string? excludeProperty = null) =>
         [.. entity.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
             .Where(property => property.Name != DomainTypeInspector.IdPropertyName
@@ -39,10 +49,14 @@ internal static class CodeFieldFactory
     {
         var declaredType = property.PropertyType;
         var type = Nullable.GetUnderlyingType(declaredType) ?? declaredType;
-        var optional = IsOptional(declaredType, nullability.Create(property));
-        if (s_scalarNames.TryGetValue(type, out var scalar))
+        var propertyNullability = nullability.Create(property);
+        var optional = IsOptional(declaredType, propertyNullability);
+        if (GetPrimitiveType(propertyNullability) is { } primitive)
         {
-            return new CodeField(property.Name, optional ? scalar + "?" : scalar, optional, null, null, false);
+            return new CodeField(property.Name, primitive.Name, optional, null, null, false)
+            {
+                PrimitiveCollection = primitive.Collection
+            };
         }
 
         var singleValue = DescribeSingleValue(property.Name, type, optional);
@@ -67,7 +81,7 @@ internal static class CodeFieldFactory
         }
 
         throw new InvalidOperationException(
-            $"'{propertyName}' requires a scalar or a value object with a matching Create factory.");
+            $"'{propertyName}' requires a scalar, a primitive collection, or a value object with a matching Create factory.");
     }
 
     internal static CodeField[] BindParameters(
@@ -80,12 +94,12 @@ internal static class CodeFieldFactory
             var field = fields.SingleOrDefault(
                 item => string.Equals(item.Name, parameter.Name, StringComparison.OrdinalIgnoreCase));
             var underlying = Nullable.GetUnderlyingType(parameter.ParameterType) ?? parameter.ParameterType;
-            var optional = IsOptional(parameter.ParameterType, nullability.Create(parameter));
+            var parameterNullability = nullability.Create(parameter);
+            var optional = IsOptional(parameter.ParameterType, parameterNullability);
             var bindsDomainValue = field?.ValueObject == $"global::{underlying.FullName}";
             if (field is null
                 || field.Optional != optional
-                || (!bindsDomainValue && (!s_scalarNames.TryGetValue(underlying, out var scalar)
-                    || field.Type != (optional ? scalar + "?" : scalar)))
+                || (!bindsDomainValue && field.Type != GetPrimitiveType(parameterNullability)?.Name)
                 || bound.Any(item => item.Name == field.Name))
             {
                 var parameterName = $"{method.DeclaringType!.Name}.{method.Name}({parameter.Name})";
@@ -116,6 +130,46 @@ internal static class CodeFieldFactory
 
         return [.. names.Select(name => fields.SingleOrDefault(field => field.Name == name)
             ?? throw new InvalidOperationException($"Unknown property '{name}' in '{setting}'."))];
+    }
+
+    private static (string Name, bool Collection)? GetPrimitiveType(NullabilityInfo nullability)
+    {
+        if (GetScalarName(nullability) is { } scalar)
+        {
+            return (scalar, false);
+        }
+
+        var type = nullability.Type;
+        var element = nullability.ElementType;
+        string? collectionName = null;
+        if (!type.IsSZArray)
+        {
+            if (!type.IsGenericType || !s_collectionNames.TryGetValue(type.GetGenericTypeDefinition(), out collectionName))
+            {
+                return null;
+            }
+
+            element = nullability.GenericTypeArguments[0];
+        }
+
+        if (GetScalarName(element!) is not { } elementName)
+        {
+            return null;
+        }
+
+        var name = collectionName is null ? $"{elementName}[]" : $"{collectionName}<{elementName}>";
+        return (IsOptional(type, nullability) ? name + "?" : name, true);
+    }
+
+    private static string? GetScalarName(NullabilityInfo nullability)
+    {
+        var type = nullability.Type;
+        if (!s_scalarNames.TryGetValue(Nullable.GetUnderlyingType(type) ?? type, out var name))
+        {
+            return null;
+        }
+
+        return IsOptional(type, nullability) ? name + "?" : name;
     }
 
     private static ParameterInfo[] GetWritableParameters(MethodInfo method, Type? leadingId)
