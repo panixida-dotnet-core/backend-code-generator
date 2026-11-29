@@ -6,7 +6,8 @@ internal sealed record StorageComponent(ValueComponent Component, string FieldNa
 {
     private static readonly Regex s_snakeCaseBoundaries = new(
         @"(?<=\p{Ll})(?=[\p{Lu}\p{Lt}])|(?<=[\p{Lu}\p{Lt}])(?=[\p{Lu}\p{Lt}]\p{Ll})",
-        RegexOptions.CultureInvariant);
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
 
     public string Name => Component.Name;
     public string PropertyName
