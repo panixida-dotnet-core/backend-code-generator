@@ -154,12 +154,24 @@ public sealed class GenerationTests
         productConfiguration.ShouldContain($"using {ScratchBackend.ModuleName}.Domain.Products.Enumerations;");
         productConfiguration.ShouldContain(".HasMaxLength(ProductName.MaxLength)");
         productConfiguration.ShouldContain("ProductKind.Create(value).Value");
-        productConfiguration.ShouldContain("private static Money? DeserializeListPrice(");
+        productConfiguration.ShouldContain("builder.ComplexProperty(");
+        productConfiguration.ShouldContain("item => item.ListPrice,");
+        productConfiguration.ShouldContain("value.IsRequired(required: false);");
         productConfiguration.ShouldNotContain("global::");
         var variantConfiguration = ReadGenerated("ProductVariantConfiguration.cs");
         variantConfiguration.ShouldContain($"using {ScratchBackend.ModuleName}.Domain.Products.ValueObjects;");
         variantConfiguration.ShouldContain("ProductSku.Create(value).Value");
-        variantConfiguration.ShouldContain("private static Money DeserializePrice(");
+        variantConfiguration.ShouldContain("ownedEntity.ComplexProperty(");
+        variantConfiguration.ShouldContain("nameof(ProductVariant.Price)");
+        variantConfiguration.ShouldContain("typeof(PriceAdjustment?)");
+        var productReadDbModel = ReadGenerated("ProductReadDbModel.cs");
+        productReadDbModel.ShouldContain("public decimal? ListPriceAmount");
+        productReadDbModel.ShouldContain("public string? ListPriceCurrency");
+        var variantReadDbModel = ReadGenerated("ProductVariantReadDbModel.cs");
+        variantReadDbModel.ShouldContain("public decimal PriceAmount");
+        variantReadDbModel.ShouldContain("public required string PriceCurrency");
+        variantReadDbModel.ShouldContain("public decimal? DiscountAmount");
+        variantReadDbModel.ShouldContain("public string? DiscountCurrency");
         variantConfiguration.ShouldNotContain("global::");
         code.ShouldContain(source => source.Contains(".RequireAuthorization();", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("DeleteProductMapper.ToCommand(id: id)", StringComparison.Ordinal));
@@ -176,14 +188,48 @@ public sealed class GenerationTests
         code.ShouldContain(source => source.Contains("routeName: new GetProductDetailsEndpoint().Name", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains(".SetValidator(new ProductVariantListItemReadModelSortingValidator())", StringComparison.Ordinal));
         code.ShouldNotContain(source => source.Contains("RuleForEach(query => query.SortingParameters.Fields)", StringComparison.Ordinal));
-        code.ShouldContain(source => source.Contains("HasColumnType(\"jsonb\")", StringComparison.Ordinal));
+        code.ShouldNotContain(source => source.Contains("jsonb", StringComparison.Ordinal));
         Directory.EnumerateFiles(backend.Root, "*.sbn", SearchOption.AllDirectories).ShouldBeEmpty();
 
-        await backend.BuildLayerAsync("Infrastructure");
+        await backend.RunLayerAsync("Infrastructure", backend.Read("tools/Generator/VerifyPersistence.cs"));
         await backend.BuildLayerAsync("Presentation");
 
         string ReadGenerated(string name) =>
             backend.Read(files.Single(file => Path.GetFileName(file.Path) == name).Path);
+    }
+
+    [Fact(DisplayName = "Reject an optional EF complex property with no required component")]
+    public async Task RequiresComponentToIdentifyOptionalComplexProperty()
+    {
+        using var backend = new ScratchBackend();
+        const string adjustment = ScratchBackend.DomainDirectory + "/Products/ValueObjects/PriceAdjustment.cs";
+        backend.Write(adjustment, backend.Read(adjustment)
+            .Replace("decimal ", "decimal? ", StringComparison.Ordinal));
+
+        var exception = await Should.ThrowAsync<InvalidOperationException>(
+            () => backend.RunAsync(ScratchBackend.Job("ChildConfiguration")));
+
+        exception.Message.ShouldContain(
+            "Optional complex property 'Discount' requires at least one non-nullable component");
+    }
+
+    [Theory(DisplayName = "Reject conflicting flat names for compound columns")]
+    [InlineData("ListPriceAmount")]
+    [InlineData("ListPrice_Amount")]
+    public async Task RejectsConflictingCompoundColumnNames(string property)
+    {
+        using var backend = new ScratchBackend();
+        const string path = ScratchBackend.DomainDirectory + "/Products/Product.cs";
+        var domain = backend.Read(path).Replace(
+            "public Money? ListPrice { get; private set; }",
+            $"public Money? ListPrice {{ get; private set; }}\n    public decimal? {property} {{ get; private set; }}",
+            StringComparison.Ordinal);
+        backend.Write(path, domain);
+
+        var exception = await Should.ThrowAsync<InvalidOperationException>(
+            () => backend.RunAsync(ScratchBackend.Job("Configuration", "ReadDbModel")));
+
+        exception.Message.ShouldContain("Complex property 'ListPrice.Amount' conflicts");
     }
 
     [Fact(DisplayName = "Use the short aggregate name in write code unless the surrounding namespace or imports collide")]
@@ -366,11 +412,11 @@ public sealed class GenerationTests
         var configuration = backend.Read(files.Single(file => Path.GetFileName(file.Path) == "WarehouseConfiguration.cs").Path);
         configuration.ShouldContain("using DomainAmount = Collision.First.Amount;");
         configuration.ShouldContain("using DomainAmount2 = Collision.Second.Amount;");
-        configuration.ShouldContain("using DomainJsonSerializer = Collision.Serialization.JsonSerializer;");
+        configuration.ShouldNotContain("Collision.Serialization");
         configuration.ShouldContain("DomainAmount.Create(value).Value");
         configuration.ShouldContain("DomainAmount2.Create(value).Value");
-        configuration.ShouldContain("DomainJsonSerializer.Create(");
-        configuration.ShouldContain("JsonSerializer.Serialize(new PriceStorage(");
+        configuration.ShouldContain("item => item.Price,");
+        configuration.ShouldContain(".HasColumnName(\"price_amount\")");
         configuration.ShouldContain("using Collision.Threading;");
         configuration.ShouldContain("Counter.Create(value).Value");
         configuration.ShouldNotContain("global::");

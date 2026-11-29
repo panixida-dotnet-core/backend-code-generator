@@ -374,9 +374,23 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         var templatePath = job.Templates?.TryGetValue(artifact.Name, out var overridePath) == true
             ? repository.ResolvePath(overridePath, repository.TemplateBaseDirectory)
             : artifact.SourcePath;
+        if (templatePath == artifact.SourcePath)
+        {
+            ValidateStorageMapping(artifact, model!);
+        }
+
         var partials = new PartialTemplateLoader(repository, job.Templates);
         var source = Render(templatePath, model, parsedTemplates, partials);
         return new OutputChange(path, previous, Encoding.UTF8.GetBytes(source));
+    }
+
+    private static void ValidateStorageMapping(TemplateArtifact artifact, ResourceModel model)
+    {
+        if (artifact.Name is "Configuration" or "ChildConfiguration" or "ReadDbModel" or "ChildReadDbModel"
+            or "DetailsReadModelMapper" or "ChildDetailsReadModelMapper" or "ListItemReadModelMapper" or "ChildListItemReadModelMapper")
+        {
+            StorageComponent.Validate(model.Fields);
+        }
     }
 
     private static string Render(

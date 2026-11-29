@@ -61,18 +61,44 @@ internal sealed class ScratchBackend : IDisposable
         File.WriteAllText(fullPath, text);
     }
 
-    internal async Task BuildLayerAsync(string layer)
+    internal Task BuildLayerAsync(string layer) =>
+        RunDotnetAsync(["build", GetLayerProject(layer), "--nologo", "--verbosity", "quiet"]);
+
+    internal Task RunLayerAsync(string layer, string source)
     {
-        var project = $"Modules/Module/{ModuleName}.{layer}/{ModuleName}.{layer}.csproj";
-        using var process = Process.Start(new ProcessStartInfo
+        var project = GetLayerProject(layer);
+        Write(Path.Combine(Path.GetDirectoryName(project)!, "Program.cs"), source);
+        Write(project, Read(project).Replace(
+            "<Project Sdk=\"Microsoft.NET.Sdk\">",
+            """
+            <Project Sdk="Microsoft.NET.Sdk">
+                <PropertyGroup>
+                    <OutputType>Exe</OutputType>
+                </PropertyGroup>
+            """,
+            StringComparison.Ordinal));
+        return RunDotnetAsync(["run", "--project", project, "--no-launch-profile", "--verbosity", "quiet"]);
+    }
+
+    private static string GetLayerProject(string layer) =>
+        $"Modules/Module/{ModuleName}.{layer}/{ModuleName}.{layer}.csproj";
+
+    private async Task RunDotnetAsync(string[] arguments)
+    {
+        var startInfo = new ProcessStartInfo
         {
             FileName = "dotnet",
             WorkingDirectory = Root,
             UseShellExecute = false,
             RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            ArgumentList = { "build", project, "--nologo", "--verbosity", "quiet" }
-        }) ?? throw new InvalidOperationException("Could not start dotnet build.");
+            RedirectStandardError = true
+        };
+        foreach (var argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start dotnet.");
 
         var output = process.StandardOutput.ReadToEndAsync();
         var errors = process.StandardError.ReadToEndAsync();

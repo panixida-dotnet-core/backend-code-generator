@@ -19,9 +19,10 @@ public sealed class {{ model.resource }}ReadDbModel
 {{ if model.fields.size > 0 }}
 {{ end }}{{ end }}{{ first_property = true
    previous_compound = false }}{{ for field in model.fields }}{{ if !first_property && (field.composite || previous_compound) }}
-{{ end }}{{ if field.composite }}    [Column(TypeName = "jsonb")]
-    public {{ if !field.optional }}required {{ end }}string{{ if field.optional }}?{{ end }} {{ field.name }} { get; set; }
-{{ else }}    public {{ if field.required_string }}required {{ end }}{{ field.type }} {{ field.name }} { get; set; }
+{{ end }}{{ if field.composite }}{{ for component in field.storage_components }}{{ if !for.first }}
+{{ end }}    [Column("{{ component.column_name }}")]
+    public {{ if component.required_string }}required {{ end }}{{ component.read_type }} {{ component.property_name }} { get; set; }
+{{ end }}{{ else }}    public {{ if field.required_string }}required {{ end }}{{ field.type }} {{ field.name }} { get; set; }
 {{ end }}{{ first_property = false
    previous_compound = field.composite }}{{ end }}}
 {{ if model.child }}

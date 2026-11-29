@@ -10,23 +10,23 @@ internal sealed record WriteConfigurationTypes(
 {
     internal static WriteConfigurationTypes Create(ResourceModel model, Type aggregate, Type entity, Type id)
     {
-        var types = DomainTypeReferences.GetFieldTypes(entity, model.Fields.Where(field => field.ValueObject is not null))
+        var types = DomainTypeReferences.GetFieldTypes(entity,
+                model.Fields.Where(field => field.ValueObject is not null && (!field.Composite || model.Child is not null)))
             .Prepend(id)
             .Prepend(entity)
             .Prepend(aggregate);
         string[] efTypes = model.Child is null
             ? ["AuditableEntityConfiguration`1", "EntityTypeBuilder`1"]
             : ["IEntityTypeConfiguration`1", "EntityTypeBuilder`1", "OwnedNavigationBuilder`2"];
-        if (model.HasCompoundFields)
+        if (model.Child is not null && model.HasCompoundFields)
         {
-            efTypes = [.. efTypes, "JsonSerializer", "InvalidOperationException"];
+            efTypes = [.. efTypes, "IConventionEntityType"];
         }
 
         var reservedNames = model.Module.Split('.')
             .Concat(WriteAggregateNaming.PersistenceNamespaces)
             .Append(model.AggregateFeature)
-            .Append($"{model.Resource}Configuration")
-            .Concat(model.Fields.Where(field => field.Composite).Select(field => $"{field.Name}Storage"));
+            .Append($"{model.Resource}Configuration");
         var references = DomainTypeReferences.Create(types, aggregate, [], efTypes, reservedNames);
         return new WriteConfigurationTypes(
             references.Imports,

@@ -66,8 +66,9 @@ public sealed partial class {{ if model.child }}{{ model.child.parent_feature }}
 {{ if model.child }}        return query.Select(parent => new {{ model.read_db_resource }}ReadDbModel
         {
             Id = parent.Id,
-{{ for field in model.child.parent_required_fields }}            {{ field.name }} = parent.{{ field.name }},
-{{ end }}            {{ model.child.collection }} = parent.{{ model.child.collection }}
+{{ for field in model.child.parent_required_fields }}{{ if field.composite }}{{ for component in field.storage_components }}{{ if component.required_string }}            {{ component.property_name }} = parent.{{ component.property_name }},
+{{ end }}{{ end }}{{ else }}            {{ field.name }} = parent.{{ field.name }},
+{{ end }}{{ end }}            {{ model.child.collection }} = parent.{{ model.child.collection }}
                 .Where(item =>
 {{ indent = "                    "
    include "SearchPredicate.sbn" }})

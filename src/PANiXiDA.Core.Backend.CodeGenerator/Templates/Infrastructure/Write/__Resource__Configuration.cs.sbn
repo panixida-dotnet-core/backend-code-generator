@@ -1,8 +1,7 @@
 {{ configuration = model.configuration_types
-   aggregate_type = configuration.aggregate_type }}{{ if model.has_compound_fields }}using System.Text.Json;
-
-{{ end }}using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
+   aggregate_type = configuration.aggregate_type }}using Microsoft.EntityFrameworkCore;
+{{ if model.child && model.has_compound_fields }}using Microsoft.EntityFrameworkCore.Metadata;
+{{ end }}using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.aggregate_feature }}.Write;
 
@@ -35,14 +34,29 @@ namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.aggreg
             .ValueGeneratedNever();
 {{ if model.child }}
         builder.HasKey("ParentId", nameof({{ configuration.entity_type }}.Id));
-{{ end }}{{ for field in model.fields }}{{ if field.value_object }}{{ domain_type = configuration.domain_types[field.value_object] }}{{ if field.composite }}
-        builder.Property(item => item.{{ field.name }})
-            .HasConversion<string{{ if field.optional }}?{{ end }}>(
-                value => {{ if field.optional }}value == null ? null : {{ end }}Serialize{{ field.name }}(value{{ if field.nullable_struct }}.Value{{ end }}),
-                value => {{ if field.optional }}value == null ? null : {{ end }}Deserialize{{ field.name }}(value))
-            .HasColumnType("jsonb")
-            .IsRequired({{ if field.optional }}required: false{{ end }});
-{{ else }}
+{{ if model.has_compound_fields }}
+        var ownedEntity = ((IConventionEntityType)builder.OwnedEntityType).Builder;
+{{ end }}{{ end }}{{ for field in model.fields }}{{ if field.composite }}
+{{ if model.child }}{{ domain_type = configuration.domain_types[field.value_object] }}        var {{ field.local_name }}Property = ownedEntity.ComplexProperty(
+            typeof({{ domain_type }}{{ if field.nullable_struct }}?{{ end }}),
+            nameof({{ configuration.entity_type }}.{{ field.name }}),
+{{ if field.nullable_struct }}            complexType: typeof({{ domain_type }}),
+{{ end }}            fromDataAnnotation: true)!;
+        {{ field.local_name }}Property.IsRequired({{ if field.optional }}false{{ else }}true{{ end }}, fromDataAnnotation: true);
+{{ for component in field.storage_components }}        {{ field.local_name }}Property.Metadata.ComplexType.Builder
+            .Property(typeof({{ component.clr_type }}), nameof({{ domain_type }}.{{ component.name }}), fromDataAnnotation: true)!
+            .IsRequired({{ if component.optional }}false{{ else }}true{{ end }}, fromDataAnnotation: true)!
+            .HasColumnName("{{ component.column_name }}", fromDataAnnotation: true);
+{{ end }}{{ else }}        builder.ComplexProperty(
+            item => item.{{ field.name }},
+            value =>
+            {
+                value.IsRequired({{ if field.optional }}required: false{{ end }});
+{{ for component in field.storage_components }}                value.Property(component => component.{{ component.name }})
+                    .HasColumnName("{{ component.column_name }}")
+                    .IsRequired({{ if component.optional }}required: false{{ end }});
+{{ end }}            });
+{{ end }}{{ else if field.value_object }}{{ domain_type = configuration.domain_types[field.value_object] }}
         builder.Property(item => item.{{ field.name }})
             .HasConversion<{{ field.type }}>(
                 value => {{ if field.optional }}value == null ? null : {{ end }}value.{{ field.value_member }},
@@ -54,26 +68,5 @@ namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.aggreg
                     {{ domain_type }}.Create(value).Value)
 {{ end }}{{ if field.has_max_length }}            .HasMaxLength({{ domain_type }}.MaxLength)
 {{ end }}            .IsRequired({{ if field.optional }}required: false{{ end }});
-{{ end }}{{ end }}{{ end }}    }
-{{ for field in model.fields }}{{ if field.composite }}{{ domain_type = configuration.domain_types[field.value_object] }}
-    private static string Serialize{{ field.name }}(
-        {{ domain_type }} value) =>
-        JsonSerializer.Serialize(new {{ field.name }}Storage(
-{{ for component in field.components }}            {{ component.name }}: value.{{ component.name }}{{ if !for.last }},
-{{ end }}{{ end }}));
-
-    private static {{ domain_type }}{{ if field.optional }}?{{ end }} Deserialize{{ field.name }}(
-        string json)
-    {
-        var value = JsonSerializer.Deserialize<{{ field.name }}Storage>(json)
-            ?? throw new InvalidOperationException("The stored {{ field.name }} must be a JSON object.");
-
-        return {{ domain_type }}.Create(
-{{ for component in field.components }}            {{ csharp_argument component.parameter_name false }}: value.{{ component.name }}{{ if !for.last }},
-{{ end }}{{ end }}).Value;
-    }
-{{ end }}{{ end }}{{ for field in model.fields }}{{ if field.composite }}
-    private sealed record {{ field.name }}Storage(
-{{ for component in field.components }}        {{ component.type }} {{ component.name }}{{ if !for.last }},
-{{ end }}{{ end }});
-{{ end }}{{ end }}}
+{{ end }}{{ end }}    }
+}

@@ -25,4 +25,9 @@ internal sealed record CodeField(
     public bool RequiredString => Type == "string";
 
     public bool HasValidation => !Composite && (RequiredString || ValueObject is not null);
+
+    public StorageComponent[] StorageComponents =>
+        [.. Components!.Select(component => new StorageComponent(component, Name, Optional))];
+
+    public StorageComponent RequiredStorageComponent => StorageComponents.First(component => !component.Optional);
 }

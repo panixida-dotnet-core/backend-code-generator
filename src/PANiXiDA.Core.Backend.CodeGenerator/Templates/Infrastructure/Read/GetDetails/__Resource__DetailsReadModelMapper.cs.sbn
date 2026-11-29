@@ -1,6 +1,4 @@
-{{ if model.has_compound_details }}using System.Text.Json;
-
-{{ end }}using {{ model.module }}.Application.{{ model.read_feature }}.Read.GetDetails;
+using {{ model.module }}.Application.{{ model.read_feature }}.Read.GetDetails;
 using {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_feature }}.Read.DbModels;
 
 {{ if !model.has_compound_details && !model.child }}using Riok.Mapperly.Abstractions;
@@ -12,7 +10,6 @@ using {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_featu
     : IReadModelMapper<Guid, {{ model.read_db_resource }}ReadDbModel, {{ model.resource }}DetailsReadModel>
 {
 {{ if model.has_compound_details || model.child }}{{ fields = model.details_fields
-   has_compound = model.has_compound_details
    dto_name = model.resource + "DetailsReadModel"
    include "ReadCompoundProjection.sbn" }}
 {{ else }}    public static partial IQueryable<{{ model.resource }}DetailsReadModel> ProjectTo(

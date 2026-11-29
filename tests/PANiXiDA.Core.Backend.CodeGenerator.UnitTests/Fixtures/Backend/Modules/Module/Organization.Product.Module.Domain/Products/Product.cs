@@ -8,12 +8,17 @@ public sealed class Product : AggregateRoot<ProductId>
 {
     private readonly List<ProductVariant> _variants = [];
 
-    private Product(ProductId id, ProductName name, ProductKind kind, ProductDescription? description, Money? listPrice)
+    private Product(ProductId id, ProductName name, ProductKind kind, ProductDescription? description)
         : base(id)
     {
         Name = name;
         Kind = kind;
         Description = description;
+    }
+
+    private Product(ProductId id, ProductName name, ProductKind kind, ProductDescription? description, Money? listPrice)
+        : this(id, name, kind, description)
+    {
         ListPrice = listPrice;
     }
 
