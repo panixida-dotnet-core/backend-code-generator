@@ -18,7 +18,7 @@ internal sealed record ResourceModel(
     ChildModel? Child = null)
 {
     private static readonly string[] s_writeLocals =
-        ["command", "cancellationToken", "idResult", "parentIdResult", "validation", "updateResult", "item"];
+        ["command", "cancellationToken", "idResult", "parentIdResult", "validation", "updateResult", "deleteResult", "item"];
 
     private static readonly string[] s_readLocals = ["query", "cancellationToken"];
 

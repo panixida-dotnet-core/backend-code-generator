@@ -88,7 +88,15 @@ public sealed class GenerationTests
         }
         code.ShouldContain(source => source.Contains("var productVariantIdResult = product.AddVariant(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("var updateResult = product.UpdateVariant(", StringComparison.Ordinal));
-        code.ShouldContain(source => source.Contains("return product.RemoveVariant(", StringComparison.Ordinal));
+        var childDelete = ReadGenerated("DeleteProductVariantHandler.cs").ReplaceLineEndings("\n");
+        const string deleteValidation = "Result.Combine(\n            parentIdResult,\n            idResult);";
+        childDelete.ShouldContain(deleteValidation);
+        childDelete.IndexOf(deleteValidation, StringComparison.Ordinal)
+            .ShouldBeLessThan(childDelete.IndexOf("productsRepository.GetByIdAsync(", StringComparison.Ordinal));
+        childDelete.ShouldNotContain("product.Variants.Any(");
+        childDelete.ShouldContain("var deleteResult = product.RemoveVariant(idResult.Value);");
+        childDelete.ShouldContain("if (deleteResult.IsSuccess)\n        {\n            productsRepository.Update(product);");
+        childDelete.ShouldContain("return deleteResult;");
         code.ShouldContain(source => source.Contains("var product = await productsReadRepository.GetByIdAsync(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("var products = await productsReadRepository.GetPagedListAsync(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("var productVariant = await productsReadRepository.GetVariantsItemByIdAsync(", StringComparison.Ordinal));

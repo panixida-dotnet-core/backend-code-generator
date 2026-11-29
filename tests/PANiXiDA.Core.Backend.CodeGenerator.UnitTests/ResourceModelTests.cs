@@ -120,6 +120,7 @@ public sealed class ResourceModelTests
         var readModel = model with { Resource = "CancellationToken" };
 
         model.AggregateVariable.ShouldBe("commandAggregate1");
+        (model with { Resource = "DeleteResult" }).AggregateVariable.ShouldBe("deleteResultAggregate1");
         (model with { Resource = "QueryRepository" }).AggregateVariable.ShouldBe("queryRepositoryAggregate1");
         model.CreateResultVariable.ShouldBe("commandResultCreated1");
         model.ListVariable.ShouldBe("queryPage1");

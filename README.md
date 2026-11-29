@@ -99,7 +99,7 @@ The example generates two files. See the [full CRUD example](tests/PANiXiDA.Core
 - Create and update commands and HTTP requests flatten compound value objects into primitive fields. Components use their own names, such as `Amount` and `Currency`. When a name conflicts with another field or an identifier, the generator prefixes it with the domain property name. Mapperly maps the request fields to the command by name.
 - Both read projections include `Id`. Compound value objects in read projections render as nested DTOs and map to a `jsonb` column. The list query uses the standard read-model sorting validator. Sort by top-level scalar fields when the projection deserializes JSON in C#.
 - A child collection exposes entities deriving from `Entity<TId>`. Configure `collection`, `resource`, `route`, read projections, and the aggregate method names for the write artifacts you select. Create returns `Result<TChildId>`. Update and delete take the child ID first and return `Result`.
-- Child create and update handlers combine ID and value object validation before loading the parent. The aggregate's update method validates the child ID against its collection. Both handlers call the aggregate repository's `Update` after a successful mutation.
+- Child write handlers combine ID and value object validation before loading the parent. The aggregate's update and delete methods check whether the child exists. The handlers call the aggregate repository's `Update` after a successful mutation.
 
 For existing generated Create and Update operations, regenerate the commands, validators, handlers, requests, and mappers together. Clients should send compound components directly in the JSON body, for example `{"amount": 20, "currency": "USD"}`.
 
