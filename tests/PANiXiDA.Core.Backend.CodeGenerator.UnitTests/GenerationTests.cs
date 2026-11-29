@@ -157,7 +157,9 @@ public sealed class GenerationTests
         productConfiguration.ShouldNotContain("value == null");
         productConfiguration.ShouldContain("builder.ComplexProperty(");
         productConfiguration.ShouldContain("item => item.ListPrice,");
-        productConfiguration.ShouldContain("value.IsRequired(required: false);");
+        productConfiguration.ShouldNotContain("value.IsRequired(");
+        productConfiguration.ReplaceLineEndings("\n").ShouldContain(
+            "value.Property(component => component.Currency)\n                    .IsRequired();");
         productConfiguration.ShouldContain("builder.HasMany(item => item.Variants)");
         productConfiguration.ShouldContain(".HasForeignKey(item => item.ProductId)");
         productConfiguration.ShouldContain(".OnDelete(DeleteBehavior.Cascade)");
@@ -177,6 +179,9 @@ public sealed class GenerationTests
         variantConfiguration.ShouldContain("builder.ComplexProperty(");
         variantConfiguration.ShouldContain("item => item.Price,");
         variantConfiguration.ShouldContain("item => item.Discount,");
+        variantConfiguration.ShouldNotContain("value.IsRequired(");
+        variantConfiguration.ReplaceLineEndings("\n").ShouldContain(
+            "value.Property(component => component.Currency)\n                    .IsRequired(required: false);");
         variantConfiguration.ShouldNotContain("IConventionEntityType");
         variantConfiguration.ShouldNotContain("fromDataAnnotation");
         var productReadDbModel = ReadGenerated("ProductReadDbModel.cs");

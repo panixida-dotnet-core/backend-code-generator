@@ -34,7 +34,6 @@ namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.aggreg
             item => item.{{ field.name }},
             value =>
             {
-                value.IsRequired({{ if field.optional }}required: false{{ end }});
 {{ for component in field.storage_components }}                value.Property(component => component.{{ component.name }})
                     .IsRequired({{ if component.optional }}required: false{{ end }});
 {{ end }}            });
