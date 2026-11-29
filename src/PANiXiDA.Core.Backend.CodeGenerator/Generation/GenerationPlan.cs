@@ -243,8 +243,10 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             HasDetailsEndpoint = name == "CreateEndpoint" && HasArtifact(output, "GetDetailsEndpoint"),
             HasFilter = usesFilter && HasArtifact(output, "Filter"),
             HasFilterValidator = name == "GetListQueryValidator" && HasArtifact(output, "FilterValidator"),
-            ChildReadContracts = name == "IReadRepository"
-                ? [.. GetChildArtifacts(output, ChildReadRepositoryName).Select(child => GetTemplateModel(child)!)]
+            ChildReadContracts = !output.Artifact.Child && isReadRepository
+                ? [.. GetChildArtifacts(output, ChildReadRepositoryName)
+                    .Select(child => GetTemplateModel(child)!)
+                    .Where(child => child.HasDetailsReadModel || child.HasListItemReadModel)]
                 : [],
             ChildReadDbModels = output.Artifact.Name == ReadDbModelArtifactName
                 ? [.. GetChildArtifacts(output, ChildReadDbModelName)
@@ -408,6 +410,12 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         var templatePath = job.Templates?.TryGetValue(artifact.Name, out var overridePath) == true
             ? repository.ResolvePath(overridePath, repository.TemplateBaseDirectory)
             : artifact.SourcePath;
+        if (templatePath == artifact.SourcePath && artifact.Name == ChildReadRepositoryName
+            && (model!.HasDetailsReadModel || model.HasListItemReadModel))
+        {
+            ValidateChildForeignKey(model);
+        }
+
         if (templatePath == artifact.SourcePath && s_storageArtifacts.Contains(artifact.Name))
         {
             if (artifact.Name is ChildConfigurationName or ChildReadDbModelName)

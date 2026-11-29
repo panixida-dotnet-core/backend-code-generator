@@ -10,7 +10,6 @@ internal sealed record ChildModel(
     string Collection,
     string Entity,
     string ReadNavigation,
-    IReadOnlyList<CodeField> ParentRequiredFields,
     string? CreateMethod,
     string? UpdateMethod,
     string? UpdateIdParameter,

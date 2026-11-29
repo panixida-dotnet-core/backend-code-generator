@@ -95,11 +95,13 @@ public sealed partial class ReadRepositoryTests
         children.Add(alternate);
 
         var files = await backend.RunAsync(job);
-        var contracts = ScratchBackend.Job("IReadRepository", "ReadDbModel");
+        var contracts = ScratchBackend.Job("IReadRepository", "ReadRepository", "ReadDbModel");
         contracts["overwriteExisting"] = true;
         contracts["models"]![0]!["children"] = children.DeepClone();
         var updated = await backend.RunAsync(contracts);
         var contract = updated.Single(file => Path.GetFileName(file.Path) == "IProductsReadRepository.cs");
+        var repository = updated.Single(file => Path.GetFileName(file.Path) == "ProductsReadRepository.cs");
+        backend.Read(repository.Path).ShouldContain("private readonly ModuleReadDbContext _readDbContext = dbContext;");
         var readDbModel = updated.Single(file => Path.GetFileName(file.Path) == "ProductReadDbModel.cs");
 
         var repositories = files.Where(file => Path.GetFileName(file.Path).Contains("ReadRepository.", StringComparison.Ordinal))

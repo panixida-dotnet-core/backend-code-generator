@@ -116,22 +116,26 @@ public sealed class GenerationTests
         code.ShouldContain(source => source.Contains("var productVariant = await productsReadRepository.GetVariantsItemByIdAsync(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("var productVariants = await productsReadRepository.GetVariantsPageAsync(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("ProductVariantDetailsReadModelMapper.ProjectTo(query)", StringComparison.Ordinal)
-            && source.Contains(".FirstOrDefaultAsync(item => item.Id == id, cancellationToken)", StringComparison.Ordinal));
+            && source.Contains(".Where(item => item.ProductId == parentId && item.Id == id)", StringComparison.Ordinal)
+            && source.Contains(".FirstOrDefaultAsync(cancellationToken)", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("GetVariantsPageAsync(", StringComparison.Ordinal)
-            && source.Contains("Query.Where(parent => parent.Id == parentId)", StringComparison.Ordinal)
-            && source.Contains("GetPagedResultAsync<", StringComparison.Ordinal)
-            && source.Contains("ProductVariantListItemReadModelSorting>", StringComparison.Ordinal));
+            && source.Contains("_readDbContext.Set<ProductVariantReadDbModel>()", StringComparison.Ordinal)
+            && source.Contains(".Where(item => item.ProductId == parentId)", StringComparison.Ordinal)
+            && source.Contains("ApplyPagination(", StringComparison.Ordinal)
+            && source.Contains("ProductVariantListItemReadModelSorting.ApplySorting(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains(
-            "IReadModelMapper<Guid, ProductReadDbModel, ProductVariantListItemReadModel>", StringComparison.Ordinal));
+            "IReadModelMapper<Guid, ProductVariantReadDbModel, ProductVariantListItemReadModel>", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains(
-            "IReadModelMapper<Guid, ProductReadDbModel, ProductVariantDetailsReadModel>", StringComparison.Ordinal));
+            "IReadModelMapper<Guid, ProductVariantReadDbModel, ProductVariantDetailsReadModel>", StringComparison.Ordinal));
         var productDetailsMapper = ReadGenerated("ProductDetailsReadModelMapper.cs");
         productDetailsMapper.ShouldContain("partial IQueryable<ProductDetailsReadModel> ProjectTo(");
         productDetailsMapper.ShouldContain("private static partial ProductDetailsReadModel ToReadModel(");
         productDetailsMapper.ShouldContain("nameof(ProductDetailsReadModel.Amount)");
         var variantDetailsMapper = ReadGenerated("ProductVariantDetailsReadModelMapper.cs");
-        variantDetailsMapper.ShouldContain("ProjectVariants(query.SelectMany(parent => parent.Variants))");
-        variantDetailsMapper.ShouldContain("private static partial ProductVariantDetailsReadModel ToReadModel(");
+        variantDetailsMapper.ShouldContain("partial IQueryable<ProductVariantDetailsReadModel> ProjectTo(");
+        variantDetailsMapper.ShouldNotContain("SelectMany");
+        variantDetailsMapper.ShouldNotContain("ProjectVariants");
+        variantDetailsMapper.ShouldContain("query);\n\n    private static partial ProductVariantDetailsReadModel ToReadModel(");
         variantDetailsMapper.ShouldNotContain("new ProductVariantDetailsReadModel\n");
         ReadGenerated("ProductDetailsReadModel.cs").ShouldContain("""
             public sealed record ProductDetailsReadModel(
@@ -176,8 +180,8 @@ public sealed class GenerationTests
             && source.Contains("matchExpression: item.Name", StringComparison.Ordinal)
             && source.Contains("pattern:", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("query = ApplyFilter(query, filter);", StringComparison.Ordinal)
-            && source.Contains("Variants = parent.Variants", StringComparison.Ordinal)
-            && source.Contains("matchExpression: item.Sku", StringComparison.Ordinal));
+            && source.Contains("matchExpression: item.Sku", StringComparison.Ordinal)
+            && !source.Contains("Variants = parent.Variants", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("productsReadRepository.GetVariantsItemByIdAsync(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("productsReadRepository.GetVariantsPageAsync(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("products/{productid:guid}/variants", StringComparison.Ordinal));
@@ -380,7 +384,9 @@ public sealed class GenerationTests
         const string aggregate = ScratchBackend.DomainDirectory + "/Products/Product.cs";
         backend.Write(aggregate, backend.Read(aggregate).Replace("ProductVariant.Create(productId:", "ProductVariant.Create(ownerId:",
             StringComparison.Ordinal));
-        var job = ScratchBackend.Job("Configuration", "ChildConfiguration", "ReadDbModel", "ChildReadDbModel");
+        var job = ScratchBackend.Job(
+            "Configuration", "ChildConfiguration", "ReadDbModel", "ChildReadDbModel", "IReadRepository", "ReadRepository",
+            "ChildReadRepository", "ChildDetailsReadModel", "ChildDetailsReadModelMapper");
 
         var files = await backend.RunAsync(job);
 
@@ -397,6 +403,8 @@ public sealed class GenerationTests
             }
             """.ReplaceLineEndings("\n"));
         source.ShouldNotContain("ReadDbModelConfiguration");
+        var repository = files.Single(file => Path.GetFileName(file.Path) == "ProductsReadRepository.ProductVariants.cs");
+        backend.Read(repository.Path).ShouldContain(".Where(item => item.OwnerId == parentId && item.Id == id)");
         await backend.RunLayerAsync("Infrastructure", backend.Read("tools/Generator/VerifyChildReadMapping.cs"));
     }
 
@@ -523,6 +531,7 @@ public sealed class GenerationTests
     [Theory(DisplayName = "Require the parent CLR key for built-in child persistence templates")]
     [InlineData("ChildConfiguration")]
     [InlineData("ChildReadDbModel")]
+    [InlineData("ChildReadRepository")]
     public async Task RequiresParentForeignKeyForChildPersistence(string artifact)
     {
         using var backend = new ScratchBackend();
@@ -531,7 +540,10 @@ public sealed class GenerationTests
             "public ProductId ProductId { get; private set; }", "private ProductId ProductId { get; set; }",
             StringComparison.Ordinal));
 
-        var exception = await Should.ThrowAsync<InvalidOperationException>(() => backend.RunAsync(ScratchBackend.Job(artifact)));
+        var job = artifact == "ChildReadRepository"
+            ? ScratchBackend.Job(artifact, "ChildDetailsReadModel")
+            : ScratchBackend.Job(artifact);
+        var exception = await Should.ThrowAsync<InvalidOperationException>(() => backend.RunAsync(job));
 
         exception.Message.ShouldContain("ProductVariant' requires a public non-nullable foreign-key property of type 'ProductId'");
         Directory.EnumerateFiles(backend.Root, "ProductVariantConfiguration.cs", SearchOption.AllDirectories).ShouldBeEmpty();

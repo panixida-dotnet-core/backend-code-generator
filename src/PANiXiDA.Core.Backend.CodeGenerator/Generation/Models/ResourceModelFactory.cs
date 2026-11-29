@@ -90,8 +90,6 @@ internal static class ResourceModelFactory
             settings.Collection,
             entity.Name,
             GetReadNavigation(parent.Resource, target.Resource, foreignKey, fields),
-            [.. CodeFieldFactory.GetFields(aggregate, nullability)
-                .Where(field => field.RequiredString || (field.Composite && !field.Optional))],
             settings.CreateMethod,
             settings.UpdateMethod,
             update?.GetParameters()[0].Name,

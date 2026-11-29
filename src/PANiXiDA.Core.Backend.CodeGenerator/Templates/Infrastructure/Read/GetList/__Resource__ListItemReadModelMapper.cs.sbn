@@ -7,7 +7,7 @@ namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_f
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 internal sealed partial class {{ model.resource }}ListItemReadModelMapper
-    : IReadModelMapper<Guid, {{ model.read_db_resource }}ReadDbModel, {{ model.resource }}ListItemReadModel>
+    : IReadModelMapper<Guid, {{ model.resource }}ReadDbModel, {{ model.resource }}ListItemReadModel>
 {
 {{ read_model_type = model.resource + "ListItemReadModel"
    fields = model.list_fields

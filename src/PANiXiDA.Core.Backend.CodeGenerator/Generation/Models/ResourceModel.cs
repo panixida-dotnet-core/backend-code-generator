@@ -46,8 +46,6 @@ internal sealed record ResourceModel(
     public bool RequiresWriteAggregateAlias =>
         WriteAggregateNaming.RequiresAggregateAlias(Module, AggregateFeature, AggregateResource);
 
-    public string ReadDbResource => Child?.ParentResource ?? Resource;
-
     public bool HasDetailsReadModel { get; init; }
 
     public bool HasListItemReadModel { get; init; }
