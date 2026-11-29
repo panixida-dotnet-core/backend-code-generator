@@ -57,7 +57,15 @@ public sealed class GenerationTests
             childSource.ShouldNotContain("global::");
             childSource.ShouldContain(";\n\nnamespace ");
             childSource.ShouldNotContain("using DomainAggregate");
-            childSource.ShouldContain("Result.Combine(\n            skuResult,\n            priceResult,\n            stockResult);");
+            var idResults = operation == "Create"
+                ? "parentIdResult,"
+                : "parentIdResult,\n            idResult,";
+            childSource.ShouldContain(
+                $"Result.Combine(\n            {idResults}\n            skuResult,\n            priceResult,\n            stockResult);");
+            childSource.IndexOf("Result.Combine(", StringComparison.Ordinal)
+                .ShouldBeLessThan(childSource.IndexOf("productsRepository.GetByIdAsync(", StringComparison.Ordinal));
+            childSource.ShouldContain("productsRepository.Update(product);");
+            childSource.ShouldNotContain("product.Variants.Any(");
             childSource.ShouldNotContain("if (priceResult.IsFailure)");
 
             var aggregateCommand = ReadGenerated($"{operation}ProductCommand.cs");
@@ -79,7 +87,7 @@ public sealed class GenerationTests
             childRequest.ShouldNotContain("ParentId");
         }
         code.ShouldContain(source => source.Contains("var productVariantIdResult = product.AddVariant(", StringComparison.Ordinal));
-        code.ShouldContain(source => source.Contains("return product.UpdateVariant(", StringComparison.Ordinal));
+        code.ShouldContain(source => source.Contains("var updateResult = product.UpdateVariant(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("return product.RemoveVariant(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("var product = await productsReadRepository.GetByIdAsync(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("var products = await productsReadRepository.GetPagedListAsync(", StringComparison.Ordinal));

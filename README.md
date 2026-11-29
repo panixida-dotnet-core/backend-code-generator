@@ -99,6 +99,7 @@ The example generates two files. See the [full CRUD example](tests/PANiXiDA.Core
 - Create and update commands and HTTP requests flatten compound value objects into primitive fields. Components use their own names, such as `Amount` and `Currency`. When a name conflicts with another field or an identifier, the generator prefixes it with the domain property name. Mapperly maps the request fields to the command by name.
 - Both read projections include `Id`. Compound value objects in read projections render as nested DTOs and map to a `jsonb` column. The list query uses the standard read-model sorting validator. Sort by top-level scalar fields when the projection deserializes JSON in C#.
 - A child collection exposes entities deriving from `Entity<TId>`. Configure `collection`, `resource`, `route`, read projections, and the aggregate method names for the write artifacts you select. Create returns `Result<TChildId>`. Update and delete take the child ID first and return `Result`.
+- Child create and update handlers combine ID and value object validation before loading the parent. The aggregate's update method validates the child ID against its collection. Both handlers call the aggregate repository's `Update` after a successful mutation.
 
 For existing generated Create and Update operations, regenerate the commands, validators, handlers, requests, and mappers together. Clients should send compound components directly in the JSON body, for example `{"amount": 20, "currency": "USD"}`.
 
@@ -118,7 +119,8 @@ For existing generated Create and Update operations, regenerate the commands, va
 
 For example, `"templates": { "CreateCommand": "Templates/MyCreate.sbn", "DtoRecord.sbn": "Templates/MyDto.sbn" }` overrides one artifact and one shared partial for the job. All other templates come from the package. Pass `templateBaseDirectory: "tools/Acme.Store.CodeGenerator"` to resolve the example overrides next to the tool project. The overload that takes a JSON path resolves relative overrides from that file's directory.
 
-Overrides of `LoadParent.sbn` and child write handlers use `model.aggregate_variable` for the loaded aggregate's local variable.
+Overrides of `LoadParent.sbn` receive an already validated `parentIdResult` and use `model.aggregate_variable` for the loaded aggregate's local variable.
+Overrides of `BindDomainValues.sbn` include the result variables from `id_results` in `Result.Combine`.
 
 Generated Create and Update handlers, write repositories, and EF configurations use the aggregate's short type name when it resolves unambiguously. They use `DomainAggregate` for known collisions, such as a `Product` type inside a module named `Organization.Product.Module` or a `File` type that conflicts with an SDK implicit using. A child configuration uses the parent aggregate and checks both domain namespaces before importing them. The `Repository` and `Configuration` templates can be overridden for additional project-specific imports.
 

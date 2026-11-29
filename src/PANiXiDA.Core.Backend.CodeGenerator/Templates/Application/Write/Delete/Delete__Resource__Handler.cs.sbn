@@ -11,11 +11,27 @@ public sealed class Delete{{ model.resource }}Handler(I{{ model.aggregate_featur
         Delete{{ model.resource }}Command command,
         CancellationToken cancellationToken)
     {
-{{ if model.child }}{{ failure = "Result.Failure"
-   with_id = true
-   parent_id_type = model.child.parent_id
-   id_type = model.id
-   include "LoadParent.sbn" }}        return {{ model.aggregate_variable }}.{{ model.child.delete_method }}(idResult.Value);
+{{ if model.child }}        var parentIdResult = {{ model.child.parent_id }}.Create(command.ParentId);
+        if (parentIdResult.IsFailure)
+        {
+            return Result.Failure(parentIdResult.Errors);
+        }
+
+{{ failure = "Result.Failure"
+   include "LoadParent.sbn" }}
+        var idResult = {{ model.id }}.Create(command.Id);
+        if (idResult.IsFailure)
+        {
+            return Result.Failure(idResult.Errors);
+        }
+
+        if (!{{ model.aggregate_variable }}.{{ model.child.collection }}.Any(item => item.Id.Equals(idResult.Value)))
+        {
+            return Result.Failure(
+                Error.NotFound($"{{ model.resource }} with id '{command.Id}' was not found."));
+        }
+
+        return {{ model.aggregate_variable }}.{{ model.child.delete_method }}(idResult.Value);
 {{ else }}        var idResult = {{ model.id }}.Create(command.Id);
 
         if (idResult.IsFailure)

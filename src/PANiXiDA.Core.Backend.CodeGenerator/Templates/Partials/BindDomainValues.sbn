@@ -1,15 +1,17 @@
 {{~
     domain_fields = []
+    validation_results = id_results
     for item in fields
         if item.binds_domain_value
             domain_fields = domain_fields | array.add item
+            validation_results = validation_results | array.add (item.local_name + "Result")
         end
     end
 ~}}
-{{ if domain_fields.size > 0 }}{{ for item in domain_fields }}{{ domain_type = handler.domain_types[item.value_object] }}{{ if item.composite }}{{ include "BindCompoundValues.sbn" }}{{ else }}        var {{ item.local_name }}Result = {{ domain_type }}.Create(command.{{ item.name }});
+{{ if validation_results.size > 0 }}{{ for item in domain_fields }}{{ domain_type = handler.domain_types[item.value_object] }}{{ if item.composite }}{{ include "BindCompoundValues.sbn" }}{{ else }}        var {{ item.local_name }}Result = {{ domain_type }}.Create(command.{{ item.name }});
 {{ end }}{{ end }}
         var validation = Result.Combine(
-{{ for item in domain_fields }}            {{ item.local_name }}Result{{ if !for.last }},
+{{ for result in validation_results }}            {{ result }}{{ if !for.last }},
 {{ end }}{{ end }});
 
         if (validation.IsFailure)
