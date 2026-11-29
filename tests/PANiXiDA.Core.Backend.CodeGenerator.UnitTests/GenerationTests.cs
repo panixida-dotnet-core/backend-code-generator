@@ -165,10 +165,8 @@ public sealed class GenerationTests
         code.ShouldContain(source => source.Contains("public sealed record ProductsFilter(string? Search = null) : IFilter;", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("public sealed class ProductsFilterValidator : AbstractValidator<ProductsFilter>;", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains(".SetValidator(new ProductsFilterValidator())", StringComparison.Ordinal));
-        code.ShouldContain(source => source.Contains("record GetProductsRequest([FromQuery(Name = \"search\")] string? Search = null);",
-            StringComparison.Ordinal));
-        code.ShouldContain(source => source.Contains("record GetProductVariantsRequest([FromQuery(Name = \"search\")] string? Search = null);",
-            StringComparison.Ordinal));
+        ReadGenerated("GetProductsRequest.cs").ShouldContain("public sealed record GetProductsRequest(string? Search = null);");
+        ReadGenerated("GetProductVariantsRequest.cs").ShouldContain("public sealed record GetProductVariantsRequest(string? Search = null);");
         code.ShouldContain(source => source.Contains("[AsParameters] GetProductsRequest request,", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("[AsParameters] GetProductVariantsRequest request,", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("[MapPropertyFromSource(nameof(GetProductsListQuery.Filter))]",
