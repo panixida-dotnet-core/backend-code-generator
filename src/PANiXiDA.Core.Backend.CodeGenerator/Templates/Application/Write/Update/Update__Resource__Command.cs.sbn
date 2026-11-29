@@ -1,6 +1,6 @@
 namespace {{ model.module }}.Application.{{ model.feature }}.Write.Update;
 
-{{ fields = model.update_fields
+{{ fields = model.update_input_fields
    access = "public"
    dto_name = "Update" + model.resource + "Command"
    contract = " : ICommand<Result>"

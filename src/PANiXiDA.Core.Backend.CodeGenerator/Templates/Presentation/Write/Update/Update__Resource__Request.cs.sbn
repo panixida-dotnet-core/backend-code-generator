@@ -1,6 +1,6 @@
 namespace {{ model.module }}.Presentation.Features.{{ model.feature }}.Write.Update;
 
-{{ fields = model.update_fields
+{{ fields = model.update_input_fields
    access = "internal"
    dto_name = "Update" + model.resource + "Request"
    contract = ""

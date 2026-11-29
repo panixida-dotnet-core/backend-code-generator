@@ -7,7 +7,7 @@ public sealed class Create{{ model.resource }}CommandValidator : AbstractValidat
 {{ if model.child }}        RuleFor(command => command.ParentId).NotEmpty();
 {{ end }}{{ for field in model.create_validation_fields }}{{ if model.child || !for.first }}
 {{ end }}        RuleFor(command => command.{{ field.name }})
-{{ if field.value_object && !field.composite }}            .MustBeValidDomainValue(
+{{ if field.value_object }}            .MustBeValidDomainValue(
                 {{ field.value_object }}.Create);
 {{ else }}            .NotNull();
 {{ end }}{{ end }}    }

@@ -1,6 +1,6 @@
 namespace {{ model.module }}.Presentation.Features.{{ model.feature }}.Write.Create;
 
-{{ fields = model.create_fields
+{{ fields = model.create_input_fields
    access = "internal"
    dto_name = "Create" + model.resource + "Request"
    contract = ""

@@ -12,7 +12,7 @@ public sealed class Update{{ model.resource }}CommandValidator : AbstractValidat
             .MustBeValidDomainValue({{ model.id }}.Create);
 {{ for field in model.update_validation_fields }}
         RuleFor(command => command.{{ field.name }})
-{{ if field.value_object && !field.composite }}            .MustBeValidDomainValue(
+{{ if field.value_object }}            .MustBeValidDomainValue(
                 {{ field.value_object }}.Create);
 {{ else }}            .NotNull();
 {{ end }}{{ end }}    }

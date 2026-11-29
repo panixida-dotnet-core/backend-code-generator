@@ -16,6 +16,7 @@ internal sealed record CodeField(
     public bool BindsDomainValue { get; init; }
 
     public IReadOnlyList<ValueComponent>? NullableFactoryComponents { get; init; }
+    public IReadOnlyList<CommandComponent>? CommandComponents { get; init; }
 
     public string LocalName => char.ToLowerInvariant(Name[0]) + Name[1..];
 
@@ -23,5 +24,5 @@ internal sealed record CodeField(
 
     public bool RequiredString => Type == "string";
 
-    public bool HasValidation => Composite ? !Optional : RequiredString || ValueObject is not null;
+    public bool HasValidation => !Composite && (RequiredString || ValueObject is not null);
 }

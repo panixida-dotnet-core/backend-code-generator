@@ -38,8 +38,8 @@ public sealed class GenerationTests
             aggregateSource.ShouldContain($"using {ScratchBackend.ModuleName}.Domain.Products.ValueObjects;");
             aggregateSource.ShouldContain("var nameResult = ProductName.Create(command.Name);");
             aggregateSource.ShouldContain("var descriptionResult = ProductDescription.Create(command.Description);");
-            aggregateSource.ShouldContain("amount: command.ListPrice?.Amount,");
-            aggregateSource.ShouldContain("currency: command.ListPrice?.Currency);");
+            aggregateSource.ShouldContain("amount: command.Amount,");
+            aggregateSource.ShouldContain("currency: command.Currency);");
             aggregateSource.ShouldContain("name: nameResult.Value,");
             aggregateSource.ShouldNotContain("@amount:");
             aggregateSource.ShouldNotContain("@name:");
@@ -51,14 +51,32 @@ public sealed class GenerationTests
             childSource.ShouldContain($"using {ScratchBackend.ModuleName}.Domain.Products.ValueObjects;");
             childSource.ShouldContain("var parentIdResult = ProductId.Create(command.ParentId);");
             childSource.ShouldContain("var skuResult = ProductSku.Create(command.Sku);");
-            childSource.ShouldContain("amount: priceInput.Amount,");
+            childSource.ShouldContain("amount: command.Amount,");
+            childSource.ShouldContain("currency: command.Currency);");
             childSource.ShouldNotContain("@amount:");
             childSource.ShouldNotContain("global::");
             childSource.ShouldContain(";\n\nnamespace ");
             childSource.ShouldNotContain("using DomainAggregate");
             childSource.ShouldContain("Result.Combine(\n            skuResult,\n            priceResult,\n            stockResult);");
-            childSource.ShouldContain("Error.Validation(\"Price is required.\")");
             childSource.ShouldNotContain("if (priceResult.IsFailure)");
+
+            var aggregateCommand = ReadGenerated($"{operation}ProductCommand.cs");
+            aggregateCommand.ShouldContain("decimal? Amount,");
+            aggregateCommand.ShouldContain("string? Currency)");
+            aggregateCommand.ShouldNotContain("ListPriceValue");
+            var childCommand = ReadGenerated($"{operation}ProductVariantCommand.cs");
+            childCommand.ShouldContain("decimal Amount,");
+            childCommand.ShouldContain("string Currency,");
+            childCommand.ShouldNotContain("PriceValue");
+            var aggregateRequest = ReadGenerated($"{operation}ProductRequest.cs");
+            aggregateRequest.ShouldContain("decimal? Amount,");
+            aggregateRequest.ShouldContain("string? Currency)");
+            aggregateRequest.ShouldNotContain("ListPriceValue");
+            var childRequest = ReadGenerated($"{operation}ProductVariantRequest.cs");
+            childRequest.ShouldContain("decimal Amount,");
+            childRequest.ShouldContain("string Currency,");
+            childRequest.ShouldNotContain("PriceValue");
+            childRequest.ShouldNotContain("ParentId");
         }
         code.ShouldContain(source => source.Contains("var productVariantIdResult = product.AddVariant(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("return product.UpdateVariant(", StringComparison.Ordinal));
@@ -129,6 +147,9 @@ public sealed class GenerationTests
 
         await backend.BuildLayerAsync("Infrastructure");
         await backend.BuildLayerAsync("Presentation");
+
+        string ReadGenerated(string name) =>
+            backend.Read(files.Single(file => Path.GetFileName(file.Path) == name).Path);
     }
 
     [Fact(DisplayName = "Use the short aggregate name in write code unless the surrounding namespace or imports collide")]

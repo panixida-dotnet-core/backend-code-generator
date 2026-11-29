@@ -68,6 +68,9 @@ internal sealed record ResourceModel(
 
     public bool HasSearchFilter => HasFilter && SearchFields.Length > 0;
 
+    public CodeField[] CreateInputFields => FlattenInputFields(CreateFields);
+    public CodeField[] UpdateInputFields => FlattenInputFields(UpdateFields);
+
     public CodeField[] CreateValidationFields => [.. CreateFields.Where(item => item.HasValidation)];
 
     public CodeField[] UpdateValidationFields => [.. UpdateFields.Where(item => item.HasValidation)];
@@ -83,9 +86,15 @@ internal sealed record ResourceModel(
             .Append(WriteRepositoryParameter)
             .Concat(CreateFields.Concat(UpdateFields)
                 .Where(item => item.BindsDomainValue)
-                .SelectMany(item => new[] { item.LocalName + "Input", item.LocalName + "Result" }))
+                .Select(item => item.LocalName + "Result"))
             .Concat(CreateHandlerTypes!.DomainTypes.Values)
             .Concat(UpdateHandlerTypes!.DomainTypes.Values);
+
+    private static CodeField[] FlattenInputFields(IEnumerable<CodeField> fields) =>
+        [.. fields.SelectMany(item => item.CommandComponents is { } components
+            ? components.Select(component => new CodeField(
+                component.Name, component.Type, component.Optional, null, null, false))
+            : [item])];
 
     private static string GetVariable(string domainName, string suffix, IEnumerable<string> reserved)
     {
