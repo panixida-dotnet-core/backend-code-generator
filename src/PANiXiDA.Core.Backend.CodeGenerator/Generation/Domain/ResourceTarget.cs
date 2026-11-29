@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 
 using PANiXiDA.Core.Backend.CodeGenerator.Configuration;
 
@@ -10,11 +11,11 @@ internal sealed record ResourceTarget(DomainProject Project, string Feature, str
 
     public string Aggregate => $"{Domain}.{Resource}";
 
-    internal (ResourceTarget Target, Type Entity) ForChild(Type aggregate, [NotNull] ChildSettings? child) =>
+    internal (ResourceTarget Target, Type Entity) ForChild(IReflect aggregate, [NotNull] ChildSettings? child) =>
         FindChild(aggregate, child)
         ?? throw new InvalidOperationException($"'{Aggregate}.{child.Collection}' must be a public collection of child entities.");
 
-    internal (ResourceTarget Target, Type Entity)? FindChild(Type aggregate, [NotNull] ChildSettings? child)
+    internal (ResourceTarget Target, Type Entity)? FindChild(IReflect aggregate, [NotNull] ChildSettings? child)
     {
         if (child is null || !DomainProject.IsIdentifier(child.Collection))
         {
