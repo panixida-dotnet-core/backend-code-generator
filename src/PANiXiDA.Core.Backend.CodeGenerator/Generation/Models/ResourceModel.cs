@@ -58,6 +58,7 @@ internal sealed record ResourceModel(
 
     public bool HasFilterValidator { get; init; }
 
+    public WriteConfigurationTypes? ConfigurationTypes { get; init; }
     public WriteHandlerTypes? CreateHandlerTypes { get; init; }
 
     public WriteHandlerTypes? UpdateHandlerTypes { get; init; }

@@ -37,7 +37,7 @@ internal static class ResourceModelFactory
 
         return MakeModel(
             target,
-            (aggregate, id, null),
+            (aggregate, id, null, null),
             settings.Route,
             (fields,
                 create is null ? [] : CodeFieldFactory.BindParameters(create, fields, nullability),
@@ -112,7 +112,7 @@ internal static class ResourceModelFactory
             settings.DeleteMethod);
         return MakeModel(
             target,
-            (entity, id, parentId),
+            (entity, id, aggregate, parentId),
             $"{parentRoute}/{{{routeId.ToLowerInvariant()}:guid}}/{settings.Route}",
             (fields, createFields, updateFields),
             (settings.DetailsFields, settings.ListFields),
@@ -121,13 +121,13 @@ internal static class ResourceModelFactory
 
     private static ResourceModel MakeModel(
         ResourceTarget target,
-        (Type Resource, Type Id, Type? ParentId) types,
+        (Type Resource, Type Id, Type? Parent, Type? ParentId) types,
         string route,
         (CodeField[] All, CodeField[] Create, CodeField[] Update) fields,
         (IReadOnlyList<string> Details, IReadOnlyList<string> List) projections,
         ChildModel? child = null)
     {
-        var (resource, id, parentId) = types;
+        var (resource, id, parent, parentId) = types;
         var readableFields = fields.All
             .Prepend(new CodeField(DomainTypeInspector.IdPropertyName, nameof(Guid), false, null, null, false))
             .ToArray();
@@ -149,6 +149,7 @@ internal static class ResourceModelFactory
 
         return model with
         {
+            ConfigurationTypes = WriteConfigurationTypes.Create(model, parent ?? resource, resource, id),
             CreateHandlerTypes = WriteHandlerTypes.Create(model, resource, id, parentId, isUpdate: false),
             UpdateHandlerTypes = WriteHandlerTypes.Create(model, resource, id, parentId, isUpdate: true)
         };

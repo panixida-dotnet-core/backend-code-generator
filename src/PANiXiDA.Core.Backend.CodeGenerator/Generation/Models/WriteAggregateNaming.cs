@@ -30,6 +30,8 @@ internal static class WriteAggregateNaming
         .Select(type => type.Name)
         .ToFrozenSet(StringComparer.Ordinal);
 
+    internal static IReadOnlySet<string> PersistenceNamespaces => s_persistenceNamespaces;
+
     internal static bool RequiresAggregateAlias(string module, string feature, string aggregate)
     {
         return aggregate == feature

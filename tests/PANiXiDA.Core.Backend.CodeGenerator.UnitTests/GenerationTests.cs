@@ -149,6 +149,18 @@ public sealed class GenerationTests
         code.ShouldContain(source => source.Contains("OwnsMany(item => item.Variants", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("IEntityTypeConfiguration<DomainAggregate>", StringComparison.Ordinal)
             && source.Contains($"using DomainAggregate = {ScratchBackend.Product};", StringComparison.Ordinal));
+        var productConfiguration = ReadGenerated("ProductConfiguration.cs");
+        productConfiguration.ShouldContain($"using {ScratchBackend.ModuleName}.Domain.Products.ValueObjects;");
+        productConfiguration.ShouldContain($"using {ScratchBackend.ModuleName}.Domain.Products.Enumerations;");
+        productConfiguration.ShouldContain(".HasMaxLength(ProductName.MaxLength)");
+        productConfiguration.ShouldContain("ProductKind.Create(value).Value");
+        productConfiguration.ShouldContain("private static Money? DeserializeListPrice(");
+        productConfiguration.ShouldNotContain("global::");
+        var variantConfiguration = ReadGenerated("ProductVariantConfiguration.cs");
+        variantConfiguration.ShouldContain($"using {ScratchBackend.ModuleName}.Domain.Products.ValueObjects;");
+        variantConfiguration.ShouldContain("ProductSku.Create(value).Value");
+        variantConfiguration.ShouldContain("private static Money DeserializePrice(");
+        variantConfiguration.ShouldNotContain("global::");
         code.ShouldContain(source => source.Contains(".RequireAuthorization();", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("DeleteProductMapper.ToCommand(id: id)", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("partial DeleteProductCommand ToCommand(Guid id);", StringComparison.Ordinal));
@@ -259,7 +271,7 @@ public sealed class GenerationTests
         await backend.BuildLayerAsync("Infrastructure");
     }
 
-    [Fact(DisplayName = "Compile write handlers with aliases for duplicate value object and child identifier names")]
+    [Fact(DisplayName = "Compile write handlers and EF configurations with conflicting domain type names")]
     public async Task AliasesConflictingWriteHandlerTypes()
     {
         using var backend = new ScratchBackend();
@@ -274,14 +286,16 @@ public sealed class GenerationTests
                 public Collision.Second.Amount Second { get; private set; } = default!;
                 public Collision.Threading.Counter Count { get; private set; } = default!;
                 public Measure? Measure { get; private set; }
+                public Collision.Serialization.JsonSerializer Price { get; private set; } = default!;
 
                 public static Result<Warehouse> Create(
                     Collision.First.Amount @event,
                     Collision.Second.Amount second,
                     Collision.Threading.Counter count,
-                    Measure? measure) =>
+                    Measure? measure,
+                    Collision.Serialization.JsonSerializer price) =>
                     Result.Success(new Warehouse(WarehouseId.New())
-                        { Event = @event, Second = second, Count = count, Measure = measure });
+                        { Event = @event, Second = second, Count = count, Measure = measure, Price = price });
             }
             """);
         backend.Write($"{ScratchBackend.DomainDirectory}/Warehouses/Measure.cs", """
@@ -308,6 +322,15 @@ public sealed class GenerationTests
 
         backend.Write($"{ScratchBackend.DomainDirectory}/Warehouses/Task.cs", "namespace Collision.Threading; public sealed class Task;");
         backend.Write($"{ScratchBackend.DomainDirectory}/Warehouses/Error.cs", "namespace Collision.First; internal sealed class Error;");
+        backend.Write($"{ScratchBackend.DomainDirectory}/Warehouses/JsonSerializer.cs", """
+            namespace Collision.Serialization;
+
+            public sealed record JsonSerializer(int Amount, string Currency)
+            {
+                public static Result<JsonSerializer> Create(int amount, string currency) =>
+                    Result.Success(new JsonSerializer(amount, currency));
+            }
+            """);
         const string childNamespace = ScratchBackend.ModuleName + ".Domain.Products.Entities.ProductVariants";
         const string valueObjects = ScratchBackend.ModuleName + ".Domain.Products.ValueObjects";
         backend.Write($"{ScratchBackend.DomainDirectory}/Products/ValueObjects/ProductVariantId.cs",
@@ -319,13 +342,13 @@ public sealed class GenerationTests
                 $"UpdateVariant(global::{childNamespace}.ProductVariantId @await", StringComparison.Ordinal)
             .Replace("_variants.Find(item => item.Id == id)", "_variants.Find(item => item.Id == @await)", StringComparison.Ordinal));
 
-        var warehouseJob = ScratchBackend.Job("IRepository", "CreateCommand", "CreateHandler");
+        var warehouseJob = ScratchBackend.Job("IRepository", "Configuration", "CreateCommand", "CreateHandler");
         var warehouse = warehouseJob["models"]![0]!.AsObject();
         warehouse["aggregate"] = $"{ScratchBackend.ModuleName}.Domain.Warehouses.Warehouse";
         warehouse["route"] = "warehouses";
         warehouse["detailsFields"] = new JsonArray("Id");
         warehouse["listFields"] = new JsonArray("Id");
-        var productJob = ScratchBackend.Job("IRepository", "ChildUpdateCommand", "ChildUpdateHandler");
+        var productJob = ScratchBackend.Job("IRepository", "ChildConfiguration", "ChildUpdateCommand", "ChildUpdateHandler");
 
         var files = await backend.RunAsync(warehouseJob, productJob);
         var create = backend.Read(files.Single(file => Path.GetFileName(file.Path) == "CreateWarehouseHandler.cs").Path);
@@ -340,7 +363,23 @@ public sealed class GenerationTests
         update.ShouldContain("DomainProductVariantId.Create(command.Id)");
         update.ShouldContain("@await: idResult.Value");
 
-        await backend.BuildLayerAsync("Application");
+        var configuration = backend.Read(files.Single(file => Path.GetFileName(file.Path) == "WarehouseConfiguration.cs").Path);
+        configuration.ShouldContain("using DomainAmount = Collision.First.Amount;");
+        configuration.ShouldContain("using DomainAmount2 = Collision.Second.Amount;");
+        configuration.ShouldContain("using DomainJsonSerializer = Collision.Serialization.JsonSerializer;");
+        configuration.ShouldContain("DomainAmount.Create(value).Value");
+        configuration.ShouldContain("DomainAmount2.Create(value).Value");
+        configuration.ShouldContain("DomainJsonSerializer.Create(");
+        configuration.ShouldContain("JsonSerializer.Serialize(new PriceStorage(");
+        configuration.ShouldContain("using Collision.Threading;");
+        configuration.ShouldContain("Counter.Create(value).Value");
+        configuration.ShouldNotContain("global::");
+        var childConfiguration = backend.Read(
+            files.Single(file => Path.GetFileName(file.Path) == "ProductVariantConfiguration.cs").Path);
+        childConfiguration.ShouldContain($"using DomainProductVariantId = {childNamespace}.ProductVariantId;");
+        childConfiguration.ShouldContain("DomainProductVariantId.Create(value).Value");
+
+        await backend.BuildLayerAsync("Infrastructure");
     }
 
     [Theory(DisplayName = "Choose the aggregate reference for EF child configuration from both domain namespaces")]
@@ -374,16 +413,18 @@ public sealed class GenerationTests
         var files = await backend.RunAsync(job);
 
         var configuration = backend.Read(files.Single().Path);
+        configuration.ShouldNotContain("using DomainAggregate");
+        configuration.ShouldContain($"using {parentDomain};");
+        configuration.ShouldContain("OwnedNavigationBuilder<Warehouse, ProductVariant>");
         if (hasConflictingType)
         {
-            configuration.ShouldContain($"using DomainAggregate = {parentDomain}.Warehouse;");
-            configuration.ShouldContain("OwnedNavigationBuilder<DomainAggregate, ProductVariant>");
+            configuration.ShouldContain($"using DomainProductVariantId = {childDomain}.ProductVariantId;");
+            configuration.ShouldContain("DomainProductVariantId.Create(value).Value");
         }
         else
         {
-            configuration.ShouldNotContain("using DomainAggregate");
-            configuration.ShouldContain($"using {parentDomain};");
-            configuration.ShouldContain("OwnedNavigationBuilder<Warehouse, ProductVariant>");
+            configuration.ShouldNotContain("using DomainProductVariantId");
+            configuration.ShouldContain("ProductVariantId.Create(value).Value");
         }
 
         await backend.BuildLayerAsync("Infrastructure");

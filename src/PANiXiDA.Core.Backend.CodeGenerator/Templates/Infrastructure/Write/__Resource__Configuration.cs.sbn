@@ -1,19 +1,16 @@
-{{ use_alias = model.requires_write_aggregate_alias
-   aggregate_type = use_alias ? "DomainAggregate" : model.aggregate_resource }}{{ if model.has_compound_fields }}using System.Text.Json;
+{{ configuration = model.configuration_types
+   aggregate_type = configuration.aggregate_type }}{{ if model.has_compound_fields }}using System.Text.Json;
 
 {{ end }}using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-{{ if use_alias }}using {{ model.domain }};
+namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.aggregate_feature }}.Write;
 
-using DomainAggregate = {{ model.aggregate_domain }}.{{ model.aggregate_resource }};
-
-{{ end }}namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.aggregate_feature }}.Write;
-
-{{ if !use_alias }}using {{ model.aggregate_domain }};
-{{ if model.aggregate_domain != model.domain }}using {{ model.domain }};
+{{ for imported_namespace in configuration.imports }}using {{ imported_namespace }};
+{{ end }}{{ if configuration.imports.size > 0 && configuration.aliases.size > 0 }}
+{{ end }}{{ for alias in configuration.aliases }}using {{ alias }};
 {{ end }}
-{{ end }}{{ if model.child }}internal sealed class {{ model.resource }}Configuration
+{{ if model.child }}internal sealed class {{ model.resource }}Configuration
     : IEntityTypeConfiguration<{{ aggregate_type }}>
 {
     public void Configure(EntityTypeBuilder<{{ aggregate_type }}> builder)
@@ -22,7 +19,7 @@ using DomainAggregate = {{ model.aggregate_domain }}.{{ model.aggregate_resource
     }
 
     private static void ConfigureChild(
-        OwnedNavigationBuilder<{{ aggregate_type }}, {{ model.child.entity }}> builder)
+        OwnedNavigationBuilder<{{ aggregate_type }}, {{ configuration.entity_type }}> builder)
     {
         builder.WithOwner().HasForeignKey("ParentId");{{ else }}internal sealed class {{ model.resource }}Configuration : AuditableEntityConfiguration<{{ aggregate_type }}>
 {
@@ -34,44 +31,44 @@ using DomainAggregate = {{ model.aggregate_domain }}.{{ model.aggregate_resource
             .HasColumnOrder(0)
             .HasConversion(
                 id => id.Value,
-                value => {{ model.id }}.Create(value).Value)
+                value => {{ configuration.id_type }}.Create(value).Value)
             .ValueGeneratedNever();
 {{ if model.child }}
-        builder.HasKey("ParentId", nameof({{ model.child.entity }}.Id));
-{{ end }}{{ for field in model.fields }}{{ if field.composite }}
+        builder.HasKey("ParentId", nameof({{ configuration.entity_type }}.Id));
+{{ end }}{{ for field in model.fields }}{{ if field.value_object }}{{ domain_type = configuration.domain_types[field.value_object] }}{{ if field.composite }}
         builder.Property(item => item.{{ field.name }})
             .HasConversion<string{{ if field.optional }}?{{ end }}>(
                 value => {{ if field.optional }}value == null ? null : {{ end }}Serialize{{ field.name }}(value{{ if field.nullable_struct }}.Value{{ end }}),
                 value => {{ if field.optional }}value == null ? null : {{ end }}Deserialize{{ field.name }}(value))
             .HasColumnType("jsonb")
             .IsRequired({{ if field.optional }}required: false{{ end }});
-{{ else if field.value_object }}
+{{ else }}
         builder.Property(item => item.{{ field.name }})
             .HasConversion<{{ field.type }}>(
                 value => {{ if field.optional }}value == null ? null : {{ end }}value.{{ field.value_member }},
                 value =>{{ if field.optional }} value == null
                     ? null
-                    : {{ field.value_object }}.Create(
+                    : {{ domain_type }}.Create(
                         value).Value)
 {{ else }}
-                    {{ field.value_object }}.Create(value).Value)
-{{ end }}{{ if field.has_max_length }}            .HasMaxLength({{ field.value_object }}.MaxLength)
+                    {{ domain_type }}.Create(value).Value)
+{{ end }}{{ if field.has_max_length }}            .HasMaxLength({{ domain_type }}.MaxLength)
 {{ end }}            .IsRequired({{ if field.optional }}required: false{{ end }});
-{{ end }}{{ end }}    }
-{{ for field in model.fields }}{{ if field.composite }}
+{{ end }}{{ end }}{{ end }}    }
+{{ for field in model.fields }}{{ if field.composite }}{{ domain_type = configuration.domain_types[field.value_object] }}
     private static string Serialize{{ field.name }}(
-        {{ field.value_object }} value) =>
+        {{ domain_type }} value) =>
         JsonSerializer.Serialize(new {{ field.name }}Storage(
 {{ for component in field.components }}            {{ component.name }}: value.{{ component.name }}{{ if !for.last }},
 {{ end }}{{ end }}));
 
-    private static {{ field.value_object }}{{ if field.optional }}?{{ end }} Deserialize{{ field.name }}(
+    private static {{ domain_type }}{{ if field.optional }}?{{ end }} Deserialize{{ field.name }}(
         string json)
     {
         var value = JsonSerializer.Deserialize<{{ field.name }}Storage>(json)
             ?? throw new InvalidOperationException("The stored {{ field.name }} must be a JSON object.");
 
-        return {{ field.value_object }}.Create(
+        return {{ domain_type }}.Create(
 {{ for component in field.components }}            {{ csharp_argument component.parameter_name false }}: value.{{ component.name }}{{ if !for.last }},
 {{ end }}{{ end }}).Value;
     }
