@@ -1,3 +1,5 @@
+using PANiXiDA.Core.Backend.CodeGenerator.Generation.Domain;
+
 namespace PANiXiDA.Core.Backend.CodeGenerator.Generation.Models;
 
 internal sealed record WriteConfigurationTypes(
@@ -37,5 +39,17 @@ internal sealed record WriteConfigurationTypes(
             references.Names[id],
             parentId is null ? null : references.Names[parentId],
             references.GetTemplateNames());
+    }
+
+    internal static string GetLambdaParameter(string name, string? enclosingParameter)
+    {
+        var parameter = char.ToLowerInvariant(name[0]) + name[1..];
+        var enclosingName = enclosingParameter?.TrimStart('@');
+        while (parameter == "builder" || parameter == enclosingName)
+        {
+            parameter += "Value";
+        }
+
+        return CSharpIdentifier.Escape(parameter, isAsync: false);
     }
 }

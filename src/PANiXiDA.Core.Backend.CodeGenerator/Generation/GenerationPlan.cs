@@ -458,6 +458,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         };
         var globals = new ScriptObject { ["model"] = model };
         globals.Import("csharp_argument", (Func<string, bool, string>)CSharpIdentifier.Escape);
+        globals.Import("configuration_parameter", (Func<string, string?, string>)WriteConfigurationTypes.GetLambdaParameter);
         context.PushGlobal(globals);
         try
         {

@@ -151,19 +151,21 @@ public sealed class GenerationTests
         productConfiguration.ShouldContain($"using {ScratchBackend.ModuleName}.Domain.Products.Enumerations;");
         productConfiguration.ShouldContain(".HasMaxLength(ProductName.MaxLength)");
         productConfiguration.ShouldContain("ProductKind.Create(value).Value");
-        productConfiguration.ShouldContain("value => value!.Value,");
+        productConfiguration.ShouldContain("builder.Property(product => product.Name)");
+        productConfiguration.ShouldContain("name => name.Value,");
+        productConfiguration.ShouldContain("description => description!.Value,");
         productConfiguration.ShouldContain("value => ProductDescription.Create(value).Value)");
         productConfiguration.ShouldNotContain(".HasConversion<");
         productConfiguration.ShouldNotContain("value == null");
         productConfiguration.ShouldContain("builder.ComplexProperty(");
-        productConfiguration.ShouldContain("item => item.ListPrice,");
-        productConfiguration.ShouldNotContain("value.IsRequired(");
+        productConfiguration.ShouldContain("product => product.ListPrice,");
+        productConfiguration.ShouldNotContain("listPrice.IsRequired(");
         productConfiguration.ReplaceLineEndings("\n").ShouldContain(
-            "value.Property(component => component.Currency)\n                    .IsRequired();");
-        productConfiguration.ShouldContain("builder.HasMany(item => item.Variants)");
-        productConfiguration.ShouldContain(".HasForeignKey(item => item.ProductId)");
+            "listPrice.Property(component => component.Currency)\n                    .IsRequired();");
+        productConfiguration.ShouldContain("builder.HasMany(product => product.Variants)");
+        productConfiguration.ShouldContain(".HasForeignKey(productVariant => productVariant.ProductId)");
         productConfiguration.ShouldContain(".OnDelete(DeleteBehavior.Cascade)");
-        productConfiguration.ShouldContain("builder.Navigation(item => item.Variants)");
+        productConfiguration.ShouldContain("builder.Navigation(product => product.Variants)");
         productConfiguration.ShouldContain(".AutoInclude();");
         productConfiguration.ShouldNotContain("global::");
         var variantConfiguration = ReadGenerated("ProductVariantConfiguration.cs");
@@ -173,15 +175,18 @@ public sealed class GenerationTests
         variantConfiguration.ShouldNotContain("HasMany(");
         variantConfiguration.ShouldNotContain("AutoInclude(");
         variantConfiguration.ShouldNotContain("using DomainAggregate");
-        variantConfiguration.ShouldContain("builder.HasKey(item => item.Id);");
+        variantConfiguration.ShouldContain("builder.HasKey(productVariant => productVariant.Id);");
+        variantConfiguration.ShouldContain("productId => productId.Value,");
+        variantConfiguration.ShouldContain("sku => sku.Value,");
         variantConfiguration.ShouldContain("ProductSku.Create(value).Value");
         variantConfiguration.ShouldNotContain(".HasConversion<");
         variantConfiguration.ShouldContain("builder.ComplexProperty(");
-        variantConfiguration.ShouldContain("item => item.Price,");
-        variantConfiguration.ShouldContain("item => item.Discount,");
-        variantConfiguration.ShouldNotContain("value.IsRequired(");
+        variantConfiguration.ShouldContain("productVariant => productVariant.Price,");
+        variantConfiguration.ShouldContain("productVariant => productVariant.Discount,");
+        variantConfiguration.ShouldNotContain("price.IsRequired(");
+        variantConfiguration.ShouldNotContain("discount.IsRequired(");
         variantConfiguration.ReplaceLineEndings("\n").ShouldContain(
-            "value.Property(component => component.Currency)\n                    .IsRequired(required: false);");
+            "discount.Property(component => component.Currency)\n                    .IsRequired(required: false);");
         variantConfiguration.ShouldNotContain("IConventionEntityType");
         variantConfiguration.ShouldNotContain("fromDataAnnotation");
         var productReadDbModel = ReadGenerated("ProductReadDbModel.cs");
@@ -264,7 +269,7 @@ public sealed class GenerationTests
 
         var variantConfiguration = files.Single(file => Path.GetFileName(file.Path) == "ProductVariantConfiguration.cs");
         var source = backend.Read(variantConfiguration.Path);
-        source.ShouldContain("value => value!.Value.Value,");
+        source.ShouldContain("limit => limit!.Value.Value,");
         source.ShouldNotContain(".HasConversion<");
         await backend.RunLayerAsync("Infrastructure",
             """
@@ -350,8 +355,8 @@ public sealed class GenerationTests
 
         var configuration = files.Single(file => Path.GetFileName(file.Path) == "ProductConfiguration.cs");
         var source = backend.Read(configuration.Path);
-        source.ShouldContain("builder.HasMany(item => item.Variants)");
-        source.ShouldContain(".HasForeignKey(item => item.ProductId)");
+        source.ShouldContain("builder.HasMany(product => product.Variants)");
+        source.ShouldContain(".HasForeignKey(productVariant => productVariant.ProductId)");
         source.ShouldContain(".AutoInclude();");
     }
 
@@ -504,19 +509,20 @@ public sealed class GenerationTests
                 private Warehouse(WarehouseId id) : base(id) { }
 
                 public Collision.First.Amount Event { get; private set; } = default!;
+                public Collision.First.Amount Builder { get; private set; } = default!;
                 public Collision.Second.Amount Second { get; private set; } = default!;
                 public Collision.Threading.Counter Count { get; private set; } = default!;
                 public Measure? Measure { get; private set; }
-                public Collision.Serialization.JsonSerializer Price { get; private set; } = default!;
+                public Collision.Serialization.JsonSerializer Component { get; private set; } = default!;
 
                 public static Result<Warehouse> Create(
                     Collision.First.Amount @event,
                     Collision.Second.Amount second,
                     Collision.Threading.Counter count,
                     Measure? measure,
-                    Collision.Serialization.JsonSerializer price) =>
+                    Collision.Serialization.JsonSerializer component) =>
                     Result.Success(new Warehouse(WarehouseId.New())
-                        { Event = @event, Second = second, Count = count, Measure = measure, Price = price });
+                        { Event = @event, Second = second, Count = count, Measure = measure, Component = component });
             }
             """);
         backend.Write($"{ScratchBackend.DomainDirectory}/Warehouses/Measure.cs", """
@@ -590,8 +596,10 @@ public sealed class GenerationTests
         configuration.ShouldNotContain("Collision.Serialization");
         configuration.ShouldContain("DomainAmount.Create(value).Value");
         configuration.ShouldContain("DomainAmount2.Create(value).Value");
-        configuration.ShouldContain("item => item.Price,");
-        configuration.ShouldContain("value.Property(component => component.Amount)");
+        configuration.ShouldContain("@event => @event.Value,");
+        configuration.ShouldContain("builderValue => builderValue.Value,");
+        configuration.ShouldContain("warehouse => warehouse.Component,");
+        configuration.ShouldContain("component.Property(componentValue => componentValue.Amount)");
         configuration.ShouldContain("using Collision.Threading;");
         configuration.ShouldContain("Counter.Create(value).Value");
         configuration.ShouldNotContain("global::");
@@ -644,7 +652,8 @@ public sealed class GenerationTests
         configuration.ShouldContain($"using {parentDomain};");
         configuration.ShouldNotContain("IEntityTypeConfiguration<Warehouse>");
         configuration.ShouldContain("IEntityTypeConfiguration<ProductVariant>");
-        configuration.ShouldContain("builder.Property(item => item.OwnerId)");
+        configuration.ShouldContain("builder.Property(productVariant => productVariant.OwnerId)");
+        configuration.ShouldContain("ownerId => ownerId.Value,");
         configuration.ShouldContain("WarehouseId.Create(value).Value");
         if (hasConflictingType)
         {
