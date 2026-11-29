@@ -125,6 +125,13 @@ public sealed class GenerationTests
             "IReadModelMapper<Guid, ProductReadDbModel, ProductVariantListItemReadModel>", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains(
             "IReadModelMapper<Guid, ProductReadDbModel, ProductVariantDetailsReadModel>", StringComparison.Ordinal));
+        var productDetailsMapper = ReadGenerated("ProductDetailsReadModelMapper.cs");
+        productDetailsMapper.ShouldContain("partial IQueryable<ProductDetailsReadModel> ProjectTo(");
+        productDetailsMapper.ShouldContain("private static partial ProductDetailsReadModel ToReadModel(");
+        var variantDetailsMapper = ReadGenerated("ProductVariantDetailsReadModelMapper.cs");
+        variantDetailsMapper.ShouldContain("ProjectVariants(query.SelectMany(parent => parent.Variants))");
+        variantDetailsMapper.ShouldContain("private static partial ProductVariantDetailsReadModel ToReadModel(");
+        variantDetailsMapper.ShouldNotContain("new ProductVariantDetailsReadModel\n");
         code.ShouldContain(source => source.Contains("public sealed record ProductVariantListItemReadModel : IReadModel", StringComparison.Ordinal)
             && source.Contains("public Guid Id { get; init; }", StringComparison.Ordinal));
         files.ShouldContain(file => file.Path.EndsWith(
