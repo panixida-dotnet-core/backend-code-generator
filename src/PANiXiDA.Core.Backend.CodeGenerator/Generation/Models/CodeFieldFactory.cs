@@ -145,10 +145,7 @@ internal static class CodeFieldFactory
             return null;
         }
 
-        var factory = DomainTypeInspector.FindFactory(
-            type, [value.PropertyType], allowNullableResult: optional,
-            fallbackArgumentTypes: optional && value.PropertyType.IsValueType ? [ToNullableType(value.PropertyType)] : null);
-        if (factory is null)
+        if (DomainTypeInspector.FindFactory(type, [value.PropertyType], allowNullableResult: optional) is null)
         {
             return null;
         }
