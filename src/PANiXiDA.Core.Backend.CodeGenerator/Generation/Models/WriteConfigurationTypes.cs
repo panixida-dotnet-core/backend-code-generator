@@ -11,6 +11,70 @@ internal sealed record WriteConfigurationTypes(
     string? ParentIdType,
     IReadOnlyDictionary<string, string> DomainTypes)
 {
+    private static readonly string[] s_importedEfTypeNames =
+    [
+        "AutoTransactionBehavior", "BackingFieldAttribute", "ChangeTrackerExtensions", "ChangeTrackingStrategy",
+        "CheckConstraintBuilder", "CollectionCollectionBuilder", "CollectionNavigationBuilder", "ColumnBuilder",
+        "CommentAttribute", "ComplexCollectionBuilder", "ComplexCollectionTypePropertyBuilder",
+        "ComplexPropertiesConfigurationBuilder", "ComplexPropertyBuilder", "ComplexTypeDiscriminatorBuilder",
+        "ComplexTypePrimitiveCollectionBuilder", "ComplexTypePropertyBuilder", "ConventionSetBuilder",
+        "DataBuilder", "DbContext", "DbContextId", "DbContextOptions", "DbContextOptionsBuilder",
+        "DbFunctionAttribute", "DbFunctionBuilder", "DbFunctionBuilderBase", "DbFunctionParameterBuilder",
+        "DbFunctions", "DbFunctionsExtensions", "DbLoggerCategory", "DbUpdateConcurrencyException",
+        "DbUpdateException", "DeleteBehavior", "DeleteBehaviorAttribute", "DiscriminatorBuilder", "EF",
+        "EFExtensions", "ElementTypeBuilder", "EntityFrameworkQueryableExtensions", "EntityState",
+        "EntityTypeBuilder", "EntityTypeConfigurationAttribute", "ExecutionStrategyExtensions",
+        "IConventionAnnotatableBuilder", "IConventionCheckConstraintBuilder", "IConventionComplexPropertyBuilder",
+        "IConventionComplexTypeBuilder", "IConventionComplexTypeDiscriminatorBuilder",
+        "IConventionDbFunctionBuilder", "IConventionDbFunctionParameterBuilder", "IConventionDiscriminatorBuilder",
+        "IConventionElementTypeBuilder", "IConventionEntityTypeBuilder",
+        "IConventionEntityTypeMappingFragmentBuilder", "IConventionForeignKeyBuilder", "IConventionIndexBuilder",
+        "IConventionKeyBuilder", "IConventionModelBuilder", "IConventionNavigationBuilder",
+        "IConventionOwnedEntityTypeBuilder", "IConventionPropertyBuilder",
+        "IConventionRelationalPropertyOverridesBuilder", "IConventionSequenceBuilder",
+        "IConventionServicePropertyBuilder", "IConventionSkipNavigationBuilder",
+        "IConventionStoredProcedureBuilder", "IConventionStoredProcedureParameterBuilder",
+        "IConventionStoredProcedureResultColumnBuilder", "IConventionTriggerBuilder", "IConventionTypeBaseBuilder",
+        "IndexAttribute", "IndexBuilder", "InvertibleRelationshipBuilderBase", "KeyBuilder", "KeylessAttribute",
+        "LTree", "ModelBuilder", "ModelConfigurationBuilder", "ModelCreationDependencies",
+        "NamingConventionsExtensions", "NavigationBuilder", "NpgsqlAggregateDbFunctionsExtensions",
+        "NpgsqlAlterDatabaseOperationExtensions", "NpgsqlCubeDbFunctionsExtensions",
+        "NpgsqlDatabaseFacadeExtensions", "NpgsqlDatabaseModelExtensions",
+        "NpgsqlDbContextOptionsBuilderExtensions", "NpgsqlDbFunctionsExtensions",
+        "NpgsqlEntityTypeBuilderExtensions", "NpgsqlEntityTypeExtensions",
+        "NpgsqlFullTextSearchDbFunctionsExtensions", "NpgsqlFullTextSearchLinqExtensions",
+        "NpgsqlFuzzyStringMatchDbFunctionsExtensions", "NpgsqlIndexBuilderExtensions", "NpgsqlIndexExtensions",
+        "NpgsqlJsonDbFunctionsExtensions", "NpgsqlMigrationBuilderExtensions", "NpgsqlModelBuilderExtensions",
+        "NpgsqlModelExtensions", "NpgsqlMultirangeDbFunctionsExtensions", "NpgsqlNetworkDbFunctionsExtensions",
+        "NpgsqlPropertyBuilderExtensions", "NpgsqlPropertyExtensions", "NpgsqlRangeDbFunctionsExtensions",
+        "NpgsqlTrigramsDbFunctionsExtensions", "NpgsqlTsRankingNormalization", "ObservableCollectionExtensions",
+        "OwnedAttribute", "OwnedEntityTypeBuilder", "OwnedNavigationBuilder", "OwnedNavigationSplitTableBuilder",
+        "OwnedNavigationSplitViewBuilder", "OwnedNavigationStoredProcedureBuilder", "OwnedNavigationTableBuilder",
+        "OwnedNavigationTableValuedFunctionBuilder", "OwnedNavigationViewBuilder", "OwnershipBuilder",
+        "ParameterTranslationMode", "PrecisionAttribute", "PrimaryKeyAttribute", "PrimitiveCollectionBuilder",
+        "PropertiesConfigurationBuilder", "PropertyAccessMode", "PropertyBaseExtensions", "PropertyBuilder",
+        "QuerySplittingBehavior", "QueryTrackingBehavior", "ReferenceCollectionBuilder",
+        "ReferenceNavigationBuilder", "ReferenceReferenceBuilder", "RelationalComplexCollectionBuilderExtensions",
+        "RelationalComplexCollectionTypePropertyBuilderExtensions", "RelationalComplexPropertyBuilderExtensions",
+        "RelationalComplexPropertyExtensions", "RelationalComplexTypePrimitiveCollectionBuilderExtensions",
+        "RelationalComplexTypePropertyBuilderExtensions", "RelationalDatabaseFacadeExtensions",
+        "RelationalDbFunctionsExtensions", "RelationalElementTypeBuilderExtensions",
+        "RelationalElementTypeExtensions", "RelationalEntityTypeBuilderExtensions",
+        "RelationalEntityTypeExtensions", "RelationalForeignKeyBuilderExtensions", "RelationalForeignKeyExtensions",
+        "RelationalIndexBuilderExtensions", "RelationalIndexExtensions", "RelationalKeyBuilderExtensions",
+        "RelationalKeyExtensions", "RelationalModelBuilderExtensions", "RelationalModelExtensions",
+        "RelationalOwnedNavigationBuilderExtensions", "RelationalPrimitiveCollectionBuilderExtensions",
+        "RelationalPropertiesConfigurationBuilderExtensions", "RelationalPropertyBuilderExtensions",
+        "RelationalPropertyExtensions", "RelationalQueryableExtensions", "RelationalTriggerBuilderExtensions",
+        "RelationalTriggerExtensions", "RelationalTypeBaseExtensions",
+        "RelationalTypeMappingConfigurationBuilderExtensions", "RelationshipBuilderBase", "SaveChangesEventArgs",
+        "SaveChangesFailedEventArgs", "SavedChangesEventArgs", "SavingChangesEventArgs", "SequenceBuilder",
+        "SplitTableBuilder", "SplitViewBuilder", "StoredProcedureBuilder", "StoredProcedureParameterBuilder",
+        "StoredProcedureResultColumnBuilder", "TableBuilder", "TableExpressionExtensions", "TableTriggerBuilder",
+        "TableValuedFunctionBuilder", "TriggerBuilder", "TypeMappingConfigurationBuilder", "UnicodeAttribute",
+        "ViewBuilder", "ViewColumnBuilder", "WarningBehavior",
+    ];
+
     internal static WriteConfigurationTypes Create(ResourceModel model, Type aggregate, Type entity, Type id, Type? parentId)
     {
         var types = DomainTypeReferences.GetFieldTypes(entity, model.Fields.Where(field => field.ValueObject is not null && !field.Composite))
@@ -27,6 +91,7 @@ internal sealed record WriteConfigurationTypes(
 
         var reservedNames = model.Module.Split('.')
             .Concat(WriteAggregateNaming.PersistenceNamespaces)
+            .Concat(s_importedEfTypeNames)
             .Append(model.AggregateFeature)
             .Append($"{model.Resource}Configuration");
 

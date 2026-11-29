@@ -3,12 +3,12 @@
    entity_parameter = configuration_parameter (model.child ? model.child.entity : model.resource) null }}using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.aggregate_feature }}.Write;
-
 {{ for imported_namespace in configuration.imports }}using {{ imported_namespace }};
 {{ end }}{{ if configuration.imports.size > 0 && configuration.aliases.size > 0 }}
 {{ end }}{{ for alias in configuration.aliases }}using {{ alias }};
-{{ end }}
+{{ end }}{{ if configuration.imports.size > 0 || configuration.aliases.size > 0 }}
+{{ end }}namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.aggregate_feature }}.Write;
+
 {{ if model.child }}{{ foreign_key = csharp_argument model.child.foreign_key false
    foreign_key_parameter = configuration_parameter model.child.foreign_key null }}internal sealed class {{ model.resource }}Configuration
     : IEntityTypeConfiguration<{{ configuration.entity_type }}>

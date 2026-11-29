@@ -16,6 +16,14 @@ public sealed class GenerationTests
         files.ShouldAllBe(file => file.Action == GeneratedFileAction.Created);
         var code = files.Select(file => backend.Read(file.Path)).ToArray();
         code.ShouldAllBe(source => !source.StartsWith("// Scaffolded by CodeGenerator for ", StringComparison.Ordinal));
+        foreach (var source in code)
+        {
+            var lines = source.Split('\n');
+            var namespaceIndex = Array.FindIndex(lines, line => line.StartsWith("namespace ", StringComparison.Ordinal));
+            namespaceIndex.ShouldBeGreaterThanOrEqualTo(0);
+            lines.Skip(namespaceIndex + 1).ShouldNotContain(line => line.StartsWith("using ", StringComparison.Ordinal));
+        }
+
         foreach (var operation in new[] { "Create", "Update", "Delete" })
         {
             ReadGenerated($"{operation}ProductHandler.cs").ShouldContain(", IRequireTransaction");
@@ -433,16 +441,17 @@ public sealed class GenerationTests
             "CreateCommand", "CreateHandler", "UpdateCommand", "UpdateHandler");
         var models = job["models"]!.AsArray();
         models.Clear();
-        (string Feature, string Aggregate, bool UsePersistenceAlias, bool UseHandlerAlias)[] cases =
+        (string Feature, string Aggregate, bool UseRepositoryAlias, bool UseConfigurationAlias, bool UseHandlerAlias)[] cases =
         [
-            ("Warehouses", "Warehouse", false, false),
-            ("Contexts", "DbContext", false, false),
-            ("Modules", "Module", true, true),
-            ("Files", "File", true, true),
-            ("Inventory", "Inventory", true, true),
-            ("Persistences", "Persistence", true, false)
+            ("Warehouses", "Warehouse", false, false, false),
+            ("Contexts", "DbContext", false, true, false),
+            ("Builders", "PropertyBuilder", false, true, false),
+            ("Modules", "Module", true, true, true),
+            ("Files", "File", true, true, true),
+            ("Inventory", "Inventory", true, true, true),
+            ("Persistences", "Persistence", true, true, false)
         ];
-        foreach (var (feature, aggregate, _, _) in cases)
+        foreach (var (feature, aggregate, _, _, _) in cases)
         {
             if (aggregate != "Warehouse")
             {
@@ -466,7 +475,7 @@ public sealed class GenerationTests
 
         var files = await backend.RunAsync(job);
 
-        foreach (var (feature, aggregate, usePersistenceAlias, useHandlerAlias) in cases)
+        foreach (var (feature, aggregate, useRepositoryAlias, useConfigurationAlias, useHandlerAlias) in cases)
         {
             var repository = files.Single(file => Path.GetFileName(file.Path) == $"{feature}Repository.cs");
             var configuration = files.Single(file => Path.GetFileName(file.Path) == $"{aggregate}Configuration.cs");
@@ -478,17 +487,27 @@ public sealed class GenerationTests
             var updateSource = backend.Read(updateHandler.Path);
             createSource.ShouldNotContain("global::");
             updateSource.ShouldNotContain("global::");
-            if (usePersistenceAlias)
+            if (useRepositoryAlias)
             {
                 source.ShouldContain($"using DomainAggregate = {ScratchBackend.ModuleName}.Domain.{feature}.{aggregate};");
                 source.ShouldContain($"EfRepository<ModuleWriteDbContext, {aggregate}Id, DomainAggregate>");
-                configurationSource.ShouldContain($"using DomainAggregate = {ScratchBackend.ModuleName}.Domain.{feature}.{aggregate};");
-                configurationSource.ShouldContain("AuditableEntityConfiguration<DomainAggregate>");
             }
             else
             {
                 source.ShouldNotContain("using DomainAggregate");
                 source.ShouldContain($"EfRepository<ModuleWriteDbContext, {aggregate}Id, {aggregate}>");
+            }
+
+            if (useConfigurationAlias)
+            {
+                var alias = $"using DomainAggregate = {ScratchBackend.ModuleName}.Domain.{feature}.{aggregate};";
+                configurationSource.ShouldContain(alias);
+                configurationSource.IndexOf(alias, StringComparison.Ordinal)
+                    .ShouldBeLessThan(configurationSource.IndexOf("\nnamespace ", StringComparison.Ordinal));
+                configurationSource.ShouldContain("AuditableEntityConfiguration<DomainAggregate>");
+            }
+            else
+            {
                 configurationSource.ShouldNotContain("using DomainAggregate");
                 configurationSource.ShouldContain($"AuditableEntityConfiguration<{aggregate}>");
             }
