@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace PANiXiDA.Core.Backend.CodeGenerator.UnitTests;
 
-public sealed class ReadRepositoryTests
+public sealed partial class ReadRepositoryTests
 {
     [Theory(DisplayName = "Generate only supported read operations for aggregates and child entities")]
     [InlineData(true, false)]
@@ -71,8 +71,8 @@ public sealed class ReadRepositoryTests
         using var backend = new ScratchBackend();
         var productPath = $"{ScratchBackend.DomainDirectory}/Products/Product.cs";
         const string variants = ScratchBackend.DomainDirectory + "/Products/Entities/ProductVariants";
-        backend.Write($"{variants}/AlternateProductVariant.cs", Regex.Replace(
-            backend.Read($"{variants}/ProductVariant.cs"), @"\bProductVariant\b", "AlternateProductVariant"));
+        backend.Write($"{variants}/AlternateProductVariant.cs", ProductVariantNameRegex().Replace(
+            backend.Read($"{variants}/ProductVariant.cs"), "AlternateProductVariant"));
         var product = backend.Read(productPath).Replace(
             "public IReadOnlyCollection<ProductVariant> Variants => _variants.AsReadOnly();",
             """
@@ -191,4 +191,7 @@ public sealed class ReadRepositoryTests
         source.ShouldNotContain(".Read.GetDetails;");
         source.ShouldNotContain(".Read.GetList;");
     }
+
+    [GeneratedRegex(@"\bProductVariant\b")]
+    private static partial Regex ProductVariantNameRegex();
 }

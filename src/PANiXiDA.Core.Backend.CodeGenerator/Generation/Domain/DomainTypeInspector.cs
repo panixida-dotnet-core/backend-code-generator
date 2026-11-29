@@ -26,7 +26,7 @@ internal static class DomainTypeInspector
         return aggregate;
     }
 
-    internal static Type? FindChildEntity(IReflect aggregate, string collectionName)
+    internal static Type? FindChildEntity(Type aggregate, string collectionName)
     {
         var collection = aggregate.GetProperty(collectionName, BindingFlags.Instance | BindingFlags.Public);
         var entities = collection is { GetMethod.IsPublic: true }
