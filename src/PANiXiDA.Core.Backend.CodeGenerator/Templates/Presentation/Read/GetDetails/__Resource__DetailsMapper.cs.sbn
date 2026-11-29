@@ -10,7 +10,6 @@ internal static partial class {{ model.resource }}DetailsMapper
 {{ if model.child }}    [MapPropertyFromSource(nameof(Get{{ model.resource }}DetailsQuery.ParentId))]
 {{ end }}    internal static partial Get{{ model.resource }}DetailsQuery ToQuery({{ if model.child }}Guid parentId, {{ end }}Guid id);
 
-{{ read_model_type = model.resource + "DetailsReadModel"
-   response_type = model.resource + "DetailsResponse"
-   parameter_name = "readModel"
-   include "ReadResponseMapping.sbn" }}}
+    internal static partial {{ model.resource }}DetailsResponse ToResponse(
+        {{ model.resource }}DetailsReadModel readModel);
+}

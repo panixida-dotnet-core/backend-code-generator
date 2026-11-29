@@ -14,7 +14,6 @@ internal static partial class Get{{ model.feature }}ListMapper
         SortingParameters sortingParameters{{ if model.child }},
         Guid parentId{{ end }});
 
-{{ read_model_type = "PaginationResult<" + model.resource + "ListItemReadModel>"
-   response_type = "PaginationResult<" + model.resource + "ListItemResponse>"
-   parameter_name = "page"
-   include "ReadResponseMapping.sbn" }}}
+    internal static partial PaginationResult<{{ model.resource }}ListItemResponse> ToResponse(
+        PaginationResult<{{ model.resource }}ListItemReadModel> page);
+}
