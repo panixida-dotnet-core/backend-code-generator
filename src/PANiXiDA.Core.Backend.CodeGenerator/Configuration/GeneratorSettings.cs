@@ -16,7 +16,8 @@ internal sealed record ResourceSettings(
     string Route,
     IReadOnlyList<string> DetailsFields,
     IReadOnlyList<string> ListFields,
-    IReadOnlyList<ChildSettings>? Children = null);
+    IReadOnlyList<ChildSettings>? Children = null,
+    IReadOnlyList<string>? SearchFields = null);
 
 internal sealed record ChildSettings(
     string Collection,
@@ -25,4 +26,5 @@ internal sealed record ChildSettings(
     IReadOnlyList<string> ListFields,
     string? CreateMethod = null,
     string? UpdateMethod = null,
-    string? DeleteMethod = null);
+    string? DeleteMethod = null,
+    IReadOnlyList<string>? SearchFields = null);

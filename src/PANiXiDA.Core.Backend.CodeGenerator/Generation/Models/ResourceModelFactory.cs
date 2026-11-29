@@ -40,7 +40,7 @@ internal static class ResourceModelFactory
             (fields,
                 create is null ? [] : CodeFieldFactory.BindParameters(create, fields, nullability),
                 update is null ? [] : CodeFieldFactory.BindParameters(update, fields, nullability)),
-            (settings.DetailsFields, settings.ListFields));
+            (settings.DetailsFields, settings.ListFields, settings.SearchFields));
     }
 
     internal static ResourceModel CreateChild(
@@ -99,7 +99,7 @@ internal static class ResourceModelFactory
             (entity, id, aggregate, parentId),
             $"{parentRoute}/{{{routeId.ToLowerInvariant()}:guid}}/{settings.Route}",
             (fields, createFields, updateFields),
-            (settings.DetailsFields, settings.ListFields),
+            (settings.DetailsFields, settings.ListFields, settings.SearchFields),
             child);
     }
 
@@ -133,7 +133,7 @@ internal static class ResourceModelFactory
         (Type Resource, Type Id, Type? Parent, Type? ParentId) types,
         string route,
         (CodeField[] All, CodeField[] Create, CodeField[] Update) fields,
-        (IReadOnlyList<string> Details, IReadOnlyList<string> List) projections,
+        (IReadOnlyList<string> Details, IReadOnlyList<string> List, IReadOnlyList<string>? Search) projections,
         ChildModel? child = null)
     {
         var (resource, id, parent, parentId) = types;
@@ -154,7 +154,10 @@ internal static class ResourceModelFactory
             FieldComponentNames.BindCommands(fields.Update, child is null ? ["Id"] : ["Id", "ParentId"]),
             FieldComponentNames.BindRead(CodeFieldFactory.SelectProjection(projections.Details, readableFields, "detailsFields")),
             FieldComponentNames.BindRead(CodeFieldFactory.SelectProjection(projections.List, readableFields, "listFields")),
-            child);
+            child)
+        {
+            SearchFields = CodeFieldFactory.SelectSearchFields(projections.Search, readableFields)
+        };
 
         return model with
         {

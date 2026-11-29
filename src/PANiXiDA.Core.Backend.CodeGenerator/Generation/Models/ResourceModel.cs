@@ -68,9 +68,9 @@ internal sealed record ResourceModel(
     public CodeField[] ReadDbScalarFields => [.. Fields.Where(item => !item.PrimitiveCollection)];
     public CodeField[] PrimitiveCollections => [.. Fields.Where(item => item.PrimitiveCollection)];
 
-    public CodeField[] SearchFields => [.. ListFields.Where(item => item.Type is "string" or "string?")];
+    public IReadOnlyList<CodeField> SearchFields { get; init; } = [];
 
-    public bool HasSearchFilter => HasFilter && SearchFields.Length > 0;
+    public bool HasSearchFilter => HasFilter && SearchFields.Count > 0;
 
     public CodeField[] CreateInputFields => FlattenInputFields(CreateFields);
     public CodeField[] UpdateInputFields => FlattenInputFields(UpdateFields);

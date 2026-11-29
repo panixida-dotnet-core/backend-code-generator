@@ -61,7 +61,7 @@ public sealed class ConfigurationTests
     public async Task GeneratesFromProjectConfiguration(string? templateBaseDirectory)
     {
         using var backend = new ScratchBackend();
-        var job = ScratchBackend.Job("CreateCommand", "ChildGetListEndpoint", "ChildEndpoints");
+        var job = ScratchBackend.Job("CreateCommand", "ChildFilter", "ChildGetRequest", "ChildGetListEndpoint", "ChildEndpoints");
         job.Remove("overwriteExisting");
         job.Remove("deleteGenerated");
         var child = job["models"]![0]!["children"]![0]!.AsObject();
@@ -77,11 +77,12 @@ public sealed class ConfigurationTests
         var files = await BackendCodeGenerator.GenerateAsync(
             configuration, backend.Root, templateBaseDirectory, TestContext.Current.CancellationToken);
 
-        files.Count.ShouldBe(3);
+        files.Count.ShouldBe(5);
         var command = files.Single(file => Path.GetFileName(file.Path) == "CreateProductCommand.cs");
         backend.Read(command.Path).ShouldContain("// Configured Product");
         var endpoint = files.Single(file => Path.GetFileName(file.Path) == "GetProductVariantsListEndpoint.cs");
         backend.Read(endpoint.Path).ShouldContain("GetProductVariantsList");
+        backend.Read(endpoint.Path).ShouldContain("[AsParameters] GetProductVariantsRequest request");
         var group = files.Single(file => Path.GetFileName(file.Path) == "ProductVariantsEndpoints.cs");
         backend.Read(group.Path).ShouldContain("products/{productid:guid}/catalog-variants");
     }

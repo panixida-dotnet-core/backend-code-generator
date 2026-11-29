@@ -188,7 +188,7 @@ public sealed class GenerationTests
             && source.Contains("matchExpression: item.Sku", StringComparison.Ordinal)
             && !source.Contains("Variants = parent.Variants", StringComparison.Ordinal));
         var productsRepository = ReadGenerated("ProductsReadRepository.cs");
-        productsRepository.ShouldContain("|| EF.Functions.ILike(");
+        productsRepository.ShouldNotContain("matchExpression: item.Kind");
         foreach (var repository in new[] { productsRepository, variantRepository })
         {
             repository.ShouldContain("if (!string.IsNullOrWhiteSpace(filter.Search))");
@@ -756,6 +756,7 @@ public sealed class GenerationTests
         warehouse["route"] = "warehouses";
         warehouse["detailsFields"] = new JsonArray("Id");
         warehouse["listFields"] = new JsonArray("Id");
+        warehouse.Remove("searchFields");
         var productJob = ScratchBackend.Job("IRepository", "ChildConfiguration", "ChildUpdateCommand", "ChildUpdateHandler");
 
         var files = await backend.RunAsync(warehouseJob, productJob);

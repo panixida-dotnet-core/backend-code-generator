@@ -132,6 +132,34 @@ internal static class CodeFieldFactory
             ?? throw new InvalidOperationException($"Unknown property '{name}' in '{setting}'."))];
     }
 
+    internal static CodeField[] SelectSearchFields(IReadOnlyList<string>? names, IReadOnlyList<CodeField> fields)
+    {
+        if (names is null)
+        {
+            return [];
+        }
+
+        if (names.Distinct(StringComparer.Ordinal).Count() != names.Count)
+        {
+            throw new InvalidOperationException("'searchFields' must contain distinct property names.");
+        }
+
+        return
+        [
+            .. names.Select(name =>
+            {
+                var field = fields.SingleOrDefault(field => field.Name == name)
+                    ?? throw new InvalidOperationException($"Unknown property '{name}' in 'searchFields'.");
+                if (field.Type is not ("string" or "string?"))
+                {
+                    throw new InvalidOperationException($"'{name}' in 'searchFields' must be a string property on the read side.");
+                }
+
+                return field;
+            })
+        ];
+    }
+
     private static (string Name, bool Collection)? GetPrimitiveType(NullabilityInfo nullability)
     {
         if (GetScalarName(nullability) is { } scalar)

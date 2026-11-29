@@ -122,6 +122,19 @@ public sealed class FieldModelTests
         exception.Message.ShouldContain(message);
     }
 
+    [Theory(DisplayName = "Reject unknown, non-string, or duplicate search fields")]
+    [InlineData(new[] { "Missing" }, "Unknown property 'Missing' in 'searchFields'")]
+    [InlineData(new[] { "Count" }, "'Count' in 'searchFields' must be a string property")]
+    [InlineData(new[] { "Name", "Name" }, "'searchFields' must contain distinct property names")]
+    public void ValidatesSearchFields(string[] names, string message)
+    {
+        var fields = new[] { new CodeField("Name", "string", false, null, null, false), Describe(nameof(FieldSamples.Count)) };
+
+        var exception = Should.Throw<InvalidOperationException>(() => CodeFieldFactory.SelectSearchFields(names, fields));
+
+        exception.Message.ShouldContain(message);
+    }
+
     private static CodeField Describe(string name) =>
         CodeFieldFactory.DescribeField(typeof(FieldSamples).GetProperty(name)!, new NullabilityInfoContext());
 }

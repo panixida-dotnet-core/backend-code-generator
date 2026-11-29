@@ -15,10 +15,13 @@ public sealed partial class ReadRepositoryTests
         using var backend = new ScratchBackend();
         var parent = ScratchBackend.Job("IReadRepository", "ReadRepository", "ReadDbModel");
         parent["models"]![0]!.AsObject().Remove("children");
+        parent["models"]![0]!["searchFields"] = new JsonArray("Kind", "Description");
+        var childRepositories = ScratchBackend.Job("ChildReadDbModel", "ChildIReadRepository", "ChildReadRepository");
+        childRepositories["models"]![0]!["children"]![0]!["listFields"] = new JsonArray("Id", "Stock");
         var jobs = new List<JsonObject>
         {
             parent,
-            ScratchBackend.Job("ChildReadDbModel", "ChildIReadRepository", "ChildReadRepository")
+            childRepositories
         };
         if (details)
         {
@@ -30,9 +33,12 @@ public sealed partial class ReadRepositoryTests
 
         if (list)
         {
-            jobs.Add(ScratchBackend.Job(
+            var listJob = ScratchBackend.Job(
                 "ListItemReadModel", "ListItemReadModelMapper", "ListItemReadModelSorting",
-                "ChildListItemReadModel", "ChildListItemReadModelMapper", "ChildListItemReadModelSorting", "ChildFilter"));
+                "ChildListItemReadModel", "ChildListItemReadModelMapper", "ChildListItemReadModelSorting", "Filter", "ChildFilter");
+            listJob["models"]![0]!["searchFields"] = new JsonArray("Kind", "Description");
+            listJob["models"]![0]!["children"]![0]!["listFields"] = new JsonArray("Id", "Stock");
+            jobs.Add(listJob);
         }
 
         var files = await backend.RunAsync([.. jobs]);
@@ -49,6 +55,7 @@ public sealed partial class ReadRepositoryTests
             source.Contains(".Read.GetList;", StringComparison.Ordinal).ShouldBe(list);
             source.Contains("GetPagedListAsync(", StringComparison.Ordinal).ShouldBe(list);
             source.Contains("ProductVariantsFilter filter,", StringComparison.Ordinal).ShouldBe(list && isVariantRepository);
+            source.Contains("ProductsFilter filter,", StringComparison.Ordinal).ShouldBe(list && !isVariantRepository);
         }
 
         var repository = repositories.Single(file => Path.GetFileName(file.Path) == "ProductVariantsReadRepository.cs");
@@ -56,6 +63,19 @@ public sealed partial class ReadRepositoryTests
         var contract = repositories.Single(file => Path.GetFileName(file.Path) == "IProductVariantsReadRepository.cs");
         contract.Path.ShouldEndWith(Path.Combine("Products", "Abstractions", "IProductVariantsReadRepository.cs"));
         backend.Read(contract.Path).ShouldContain($"namespace {ScratchBackend.ModuleName}.Application.Products.Abstractions;");
+        if (list)
+        {
+            var productRepository = repositories.Single(file => Path.GetFileName(file.Path) == "ProductsReadRepository.cs");
+            var productSource = backend.Read(productRepository.Path);
+            productSource.ShouldContain("matchExpression: item.Kind");
+            productSource.ShouldContain("matchExpression: item.Description ?? string.Empty");
+            productSource.ShouldContain("|| EF.Functions.ILike(");
+            productSource.ShouldNotContain("matchExpression: item.Name");
+            backend.Read(repository.Path).ShouldContain("matchExpression: item.Sku");
+            var childList = files.Single(file => Path.GetFileName(file.Path) == "ProductVariantListItemReadModel.cs");
+            backend.Read(childList.Path).ShouldNotContain("Sku");
+        }
+
         await backend.BuildLayerAsync("Infrastructure");
     }
 
@@ -151,11 +171,13 @@ public sealed partial class ReadRepositoryTests
         if (hasSearchFields)
         {
             list["generatedFiles"]!.AsArray().Add("GetRequest");
+            filters["models"]![0]!["listFields"] = new JsonArray("Id");
+            list["models"]![0]!["listFields"] = new JsonArray("Id");
         }
         else
         {
-            filters["models"]![0]!["listFields"] = new JsonArray("Id");
-            list["models"]![0]!["listFields"] = new JsonArray("Id");
+            filters["models"]![0]!.AsObject().Remove("searchFields");
+            list["models"]![0]!["searchFields"] = new JsonArray();
         }
 
         var filterFiles = await backend.RunAsync(filters);
