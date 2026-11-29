@@ -44,8 +44,7 @@ internal sealed record ResourceModel(
     public string ListVariable => GetVariable(Feature, "Page", s_readLocals.Append(ReadRepositoryParameter));
 
     public bool RequiresWriteAggregateAlias =>
-        WriteAggregateNaming.RequiresAggregateAlias(Module, AggregateFeature, AggregateResource)
-        || Child?.HasConflictingDomainImports == true;
+        WriteAggregateNaming.RequiresAggregateAlias(Module, AggregateFeature, AggregateResource);
 
     public string ReadDbResource => Child?.ParentResource ?? Resource;
 

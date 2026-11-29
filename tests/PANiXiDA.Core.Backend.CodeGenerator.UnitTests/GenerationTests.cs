@@ -491,14 +491,17 @@ public sealed class GenerationTests
     public async Task OverridesTemplates()
     {
         using var backend = new ScratchBackend();
-        var job = ScratchBackend.Job("CreateCommand", "UpdateCommand");
+        var job = ScratchBackend.Job("CreateCommand", "UpdateCommand", "ChildConfiguration");
+        job["models"]![0]!["children"]![0]!["resource"] = "Variant";
         job["templates"] = new JsonObject
         {
             ["CreateCommand"] = "Overrides/Create.sbn",
+            ["ChildConfiguration"] = "Overrides/ChildConfiguration.sbn",
             ["DtoRecord.sbn"] = "Overrides/DtoRecord.sbn"
         };
         job["outputDirectory"] = new JsonObject { ["CreateCommand"] = "generated/{Resource}" };
         backend.Write("tools/Generator/Overrides/Create.sbn", "// Custom {{ model.resource }}\n");
+        backend.Write("tools/Generator/Overrides/ChildConfiguration.sbn", "internal sealed class {{ model.child.entity }}Configuration;\n");
         backend.Write("tools/Generator/Overrides/DtoRecord.sbn", "// Local partial for {{ dto_name }}\n");
 
         var files = await backend.RunAsync(job);
@@ -508,6 +511,8 @@ public sealed class GenerationTests
         backend.Read(commandPath).ShouldContain("// Custom Product");
         var update = files.Single(file => Path.GetFileName(file.Path) == "UpdateProductCommand.cs");
         backend.Read(update.Path).ShouldContain("// Local partial for UpdateProductCommand");
+        var childConfiguration = files.Single(file => Path.GetFileName(file.Path) == "VariantConfiguration.cs");
+        backend.Read(childConfiguration.Path).ShouldContain("class ProductVariantConfiguration;");
     }
 
     [Theory(DisplayName = "Invalid artifact or template names fail before writing")]
