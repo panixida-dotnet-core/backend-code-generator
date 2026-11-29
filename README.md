@@ -127,6 +127,8 @@ Overrides of `BindDomainValues.sbn` include the result variables from `id_result
 
 Generated Create and Update handlers, write repositories, and EF configurations use the aggregate's short type name when it resolves unambiguously. They use `DomainAggregate` for known collisions, such as a `Product` type inside a module named `Organization.Product.Module` or a `File` type that conflicts with an SDK implicit using. EF configurations use normal imports for unique value object and enumeration names and type aliases for collisions. A child configuration resolves the parent aggregate alongside the child types and aliases the conflicting references. The `Repository` and `Configuration` templates can be overridden for additional project-specific imports.
 
+Scalar value object conversions infer the provider type from the stored value. Optional properties use `IsRequired(required: false)`, and EF passes null through without calling the conversion lambdas. The conversion calls the nullable factory overload for an optional value object whose stored value is a value type.
+
 When regenerating code that already stores compound value objects in `jsonb`, add a migration in the consuming project to move existing values into the new columns before removing the old columns.
 
 When replacing a generated child shadow key, migrate the previous `parent_id` column to the name of the CLR foreign key when the name changes, for example `product_id`.

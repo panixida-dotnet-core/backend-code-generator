@@ -40,15 +40,10 @@ namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.aggreg
 {{ end }}            });
 {{ else if field.value_object }}{{ domain_type = configuration.domain_types[field.value_object] }}
         builder.Property(item => item.{{ field.name }})
-            .HasConversion<{{ field.type }}>(
-                value => {{ if field.optional }}value == null ? null : {{ end }}value.{{ field.value_member }},
-                value =>{{ if field.optional }} value == null
-                    ? null
-                    : {{ domain_type }}.Create(
-                        value).Value)
-{{ else }}
-                    {{ domain_type }}.Create(value).Value)
-{{ end }}{{ if field.has_max_length }}            .HasMaxLength({{ domain_type }}.MaxLength)
+            .HasConversion(
+                value => value{{ if field.optional }}!{{ end }}.{{ field.value_member }},
+                value => {{ domain_type }}.Create({{ if field.optional && field.type != "string?" }}({{ field.type }}){{ end }}value).Value)
+{{ if field.has_max_length }}            .HasMaxLength({{ domain_type }}.MaxLength)
 {{ end }}            .IsRequired({{ if field.optional }}required: false{{ end }});
 {{ end }}{{ end }}{{ for relationship in model.child_relationships }}{{ collection = csharp_argument relationship.child.collection false }}
         builder.HasMany(item => item.{{ collection }})

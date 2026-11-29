@@ -151,6 +151,10 @@ public sealed class GenerationTests
         productConfiguration.ShouldContain($"using {ScratchBackend.ModuleName}.Domain.Products.Enumerations;");
         productConfiguration.ShouldContain(".HasMaxLength(ProductName.MaxLength)");
         productConfiguration.ShouldContain("ProductKind.Create(value).Value");
+        productConfiguration.ShouldContain("value => value!.Value,");
+        productConfiguration.ShouldContain("value => ProductDescription.Create(value).Value)");
+        productConfiguration.ShouldNotContain(".HasConversion<");
+        productConfiguration.ShouldNotContain("value == null");
         productConfiguration.ShouldContain("builder.ComplexProperty(");
         productConfiguration.ShouldContain("item => item.ListPrice,");
         productConfiguration.ShouldContain("value.IsRequired(required: false);");
@@ -169,6 +173,7 @@ public sealed class GenerationTests
         variantConfiguration.ShouldNotContain("using DomainAggregate");
         variantConfiguration.ShouldContain("builder.HasKey(item => item.Id);");
         variantConfiguration.ShouldContain("ProductSku.Create(value).Value");
+        variantConfiguration.ShouldNotContain(".HasConversion<");
         variantConfiguration.ShouldContain("builder.ComplexProperty(");
         variantConfiguration.ShouldContain("item => item.Price,");
         variantConfiguration.ShouldContain("item => item.Discount,");
@@ -228,6 +233,63 @@ public sealed class GenerationTests
 
         string ReadGenerated(string name) =>
             backend.Read(files.Single(file => Path.GetFileName(file.Path) == name).Path);
+    }
+
+    [Fact(DisplayName = "Use inferred EF conversions and preserve null for optional scalar value objects")]
+    public async Task ConvertsNullableValueObjects()
+    {
+        using var backend = new ScratchBackend();
+        const string child = ScratchBackend.DomainDirectory + "/Products/Entities/ProductVariants/ProductVariant.cs";
+        backend.Write(child, backend.Read(child).Replace("    public InventoryStock Stock",
+            "    public StockLimit? Limit { get; private set; }\n    public InventoryStock Stock", StringComparison.Ordinal));
+        backend.Write(ScratchBackend.DomainDirectory + "/Products/ValueObjects/StockLimit.cs",
+            """
+            namespace Organization.Product.Module.Domain.Products.ValueObjects;
+
+            public readonly record struct StockLimit(int Value)
+            {
+                public static Result<StockLimit?> Create(int? value) =>
+                    Result.Success<StockLimit?>(value.HasValue ? new StockLimit(value.Value) : null);
+
+                public static Result<StockLimit> Create(int value) => Result.Success(new StockLimit(value + 1));
+            }
+            """);
+
+        var files = await backend.RunAsync(ScratchBackend.Job("Configuration", "ChildConfiguration"));
+
+        var variantConfiguration = files.Single(file => Path.GetFileName(file.Path) == "ProductVariantConfiguration.cs");
+        var source = backend.Read(variantConfiguration.Path);
+        source.ShouldContain("value => value!.Value.Value,");
+        source.ShouldNotContain(".HasConversion<");
+        await backend.RunLayerAsync("Infrastructure",
+            """
+            using Microsoft.EntityFrameworkCore;
+
+            using Organization.Product.Module.Domain.Products;
+            using Organization.Product.Module.Domain.Products.Entities.ProductVariants;
+            using Organization.Product.Module.Domain.Products.ValueObjects;
+            using Organization.Product.Module.Infrastructure.Persistence.Core;
+
+            using var context = new ModuleWriteDbContext(new DbContextOptionsBuilder<ModuleWriteDbContext>()
+                .UseNpgsql("Host=localhost;Database=code_generator_fixture")
+                .Options, []);
+
+            Verify(typeof(Product), nameof(Product.Description), ProductDescription.Create("description").Value!, "description");
+            Verify(typeof(ProductVariant), nameof(ProductVariant.Limit), new StockLimit(17), 17);
+
+            void Verify(Type entity, string name, object modelValue, object providerValue)
+            {
+                var property = context.Model.FindEntityType(entity)!.FindProperty(name)!;
+                var converter = property.GetTypeMapping().Converter!;
+                if (!property.IsNullable || converter.ProviderClrType != providerValue.GetType()
+                    || converter.ConvertToProvider(null) is not null || converter.ConvertFromProvider(null) is not null
+                    || !Equals(converter.ConvertToProvider(modelValue), providerValue)
+                    || !Equals(converter.ConvertFromProvider(providerValue), modelValue))
+                {
+                    throw new InvalidOperationException($"Unexpected conversion for {entity.Name}.{name}.");
+                }
+            }
+            """);
     }
 
     [Fact(DisplayName = "Map a child read model to its write table and non-conventional foreign key")]
