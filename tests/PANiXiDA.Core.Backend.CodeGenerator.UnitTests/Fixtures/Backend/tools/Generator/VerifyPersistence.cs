@@ -1,11 +1,15 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
+using Organization.Product.Module.Application.Products.Abstractions;
 using Organization.Product.Module.Domain.Products;
 using Organization.Product.Module.Domain.Products.Entities.ProductVariants;
 using Organization.Product.Module.Domain.Products.Enumerations;
 using Organization.Product.Module.Domain.Products.ValueObjects;
 using Organization.Product.Module.Infrastructure.Persistence.Core;
+using Organization.Product.Module.Infrastructure.Persistence.Features.Products.Read;
 using Organization.Product.Module.Infrastructure.Persistence.Features.Products.Read.DbModels;
 using Organization.Product.Module.Infrastructure.Persistence.Features.Products.Read.GetDetails;
 using Organization.Product.Module.Infrastructure.Persistence.Features.Products.Read.GetList;
@@ -23,6 +27,7 @@ using var read = new ModuleReadDbContext(new DbContextOptionsBuilder<ModuleReadD
     .Options);
 
 VerifyChildRelationship();
+VerifyReadRepositoryRegistration();
 VerifyVariantChanges();
 VerifyColumn<Product, ProductReadDbModel>(nameof(ProductReadDbModel.ListPriceAmount), "list_price_amount", nullable: true);
 VerifyColumn<Product, ProductReadDbModel>(nameof(ProductReadDbModel.ListPriceCurrency), "list_price_currency", nullable: true);
@@ -91,6 +96,24 @@ Check(variantDetailsSql.Contains("discount_amount", StringComparison.Ordinal)
     && variantDetailsSql.Contains("AND", StringComparison.Ordinal)
     && !variantDetailsSql.Contains("JOIN", StringComparison.Ordinal),
     $"The child details should filter by parent and child IDs without joining the aggregate. {variantDetailsSql}");
+
+void VerifyReadRepositoryRegistration()
+{
+    var configuration = new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:PostgreSqlConnectionString"] = connection
+        })
+        .Build();
+    var services = new ServiceCollection();
+    services.AddPostgreSqlReadEfRepository<ModuleReadDbContext>(configuration);
+    using var provider = services.BuildServiceProvider();
+    using var scope = provider.CreateScope();
+    Check(scope.ServiceProvider.GetRequiredService<IProductsReadRepository>() is ProductsReadRepository,
+        "The aggregate read repository should be resolved through its contract.");
+    Check(scope.ServiceProvider.GetRequiredService<IProductVariantsReadRepository>() is ProductVariantsReadRepository,
+        "The child read repository should be resolved through its own contract.");
+}
 
 void VerifyChildRelationship()
 {

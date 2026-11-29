@@ -30,8 +30,9 @@ internal sealed record ResourceModel(
 
     public string ReadFeature => AggregateFeature;
 
-    public string ReadRepositoryParameter =>
-        char.ToLowerInvariant(ReadFeature[0]) + ReadFeature[1..] + "ReadRepository";
+    public string ReadRepositoryParameter => GetReadRepositoryParameter(Feature);
+
+    public string AggregateReadRepositoryParameter => GetReadRepositoryParameter(AggregateFeature);
 
     public string WriteRepositoryParameter =>
         char.ToLowerInvariant(AggregateFeature[0]) + AggregateFeature[1..] + "Repository";
@@ -41,7 +42,8 @@ internal sealed record ResourceModel(
         Resource + (Child is null ? "Result" : "IdResult"), "Created", ReservedWriteNames.Append(AggregateVariable));
 
     public string DetailsVariable => GetVariable(Resource, "ReadModel", s_readLocals.Append(ReadRepositoryParameter));
-    public string ListVariable => GetVariable(Feature, "Page", s_readLocals.Append(ReadRepositoryParameter));
+    public string ListVariable => GetVariable(
+        Feature, "Page", s_readLocals.Append(ReadRepositoryParameter).Append(AggregateReadRepositoryParameter));
 
     public bool RequiresWriteAggregateAlias =>
         WriteAggregateNaming.RequiresAggregateAlias(Module, AggregateFeature, AggregateResource);
@@ -60,7 +62,6 @@ internal sealed record ResourceModel(
 
     public WriteHandlerTypes? UpdateHandlerTypes { get; init; }
 
-    public IReadOnlyList<ResourceModel> ChildReadContracts { get; init; } = [];
     public IReadOnlyList<ResourceModel> ChildReadDbModels { get; init; } = [];
     public IReadOnlyList<ResourceModel> ChildRelationships { get; init; } = [];
 
@@ -86,6 +87,9 @@ internal sealed record ResourceModel(
                 .Select(item => item.LocalName + "Result"))
             .Concat(CreateHandlerTypes!.DomainTypes.Values)
             .Concat(UpdateHandlerTypes!.DomainTypes.Values);
+
+    private static string GetReadRepositoryParameter(string feature) =>
+        char.ToLowerInvariant(feature[0]) + feature[1..] + "ReadRepository";
 
     private static CodeField[] FlattenInputFields(IEnumerable<CodeField> fields) =>
         [.. fields.SelectMany(item => item.CommandComponents is { } components

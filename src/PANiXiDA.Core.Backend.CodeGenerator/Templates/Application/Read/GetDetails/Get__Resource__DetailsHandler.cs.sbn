@@ -3,14 +3,14 @@ using {{ model.module }}.Application.{{ model.read_feature }}.Abstractions;
 namespace {{ model.module }}.Application.{{ model.read_feature }}.Read.GetDetails;
 
 public sealed class Get{{ model.resource }}DetailsHandler(
-    I{{ model.read_feature }}ReadRepository {{ model.read_repository_parameter }})
+    I{{ model.feature }}ReadRepository {{ model.read_repository_parameter }})
     : IQueryHandler<Get{{ model.resource }}DetailsQuery, Result<{{ model.resource }}DetailsReadModel>>
 {
     public async Task<Result<{{ model.resource }}DetailsReadModel>> HandleAsync(
         Get{{ model.resource }}DetailsQuery query,
         CancellationToken cancellationToken)
     {
-        var {{ model.details_variable }} = await {{ model.read_repository_parameter }}.{{ if model.child }}Get{{ model.child.collection }}ItemByIdAsync{{ else }}GetByIdAsync{{ end }}(
+        var {{ model.details_variable }} = await {{ model.read_repository_parameter }}.GetByIdAsync(
 {{ if model.child }}            parentId: query.ParentId,
 {{ end }}            id: query.Id,
             cancellationToken: cancellationToken);

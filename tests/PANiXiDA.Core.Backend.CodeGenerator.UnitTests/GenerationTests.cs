@@ -11,7 +11,7 @@ public sealed class GenerationTests
 
         var files = await backend.RunAsync(ScratchBackend.Job());
 
-        files.Count.ShouldBe(86);
+        files.Count.ShouldBe(88);
         files.Select(file => file.Path).Distinct().Count().ShouldBe(files.Count);
         files.ShouldAllBe(file => file.Action == GeneratedFileAction.Created);
         var code = files.Select(file => backend.Read(file.Path)).ToArray();
@@ -113,16 +113,23 @@ public sealed class GenerationTests
         childDelete.ShouldContain("return deleteResult;");
         code.ShouldContain(source => source.Contains("var product = await productsReadRepository.GetByIdAsync(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("var products = await productsReadRepository.GetPagedListAsync(", StringComparison.Ordinal));
-        code.ShouldContain(source => source.Contains("var productVariant = await productsReadRepository.GetVariantsItemByIdAsync(", StringComparison.Ordinal));
-        code.ShouldContain(source => source.Contains("var productVariants = await productsReadRepository.GetVariantsPageAsync(", StringComparison.Ordinal));
-        code.ShouldContain(source => source.Contains("ProductVariantDetailsReadModelMapper.ProjectTo(query)", StringComparison.Ordinal)
-            && source.Contains(".Where(item => item.ProductId == parentId && item.Id == id)", StringComparison.Ordinal)
-            && source.Contains(".FirstOrDefaultAsync(cancellationToken)", StringComparison.Ordinal));
-        code.ShouldContain(source => source.Contains("GetVariantsPageAsync(", StringComparison.Ordinal)
-            && source.Contains("_readDbContext.Set<ProductVariantReadDbModel>()", StringComparison.Ordinal)
-            && source.Contains(".Where(item => item.ProductId == parentId)", StringComparison.Ordinal)
-            && source.Contains("ApplyPagination(", StringComparison.Ordinal)
-            && source.Contains("ProductVariantListItemReadModelSorting.ApplySorting(", StringComparison.Ordinal));
+        ReadGenerated("GetProductVariantDetailsHandler.cs").ShouldContain(
+            "var productVariant = await productVariantsReadRepository.GetByIdAsync(");
+        var variantListHandler = ReadGenerated("GetProductVariantsListHandler.cs");
+        variantListHandler.ShouldContain("IProductsReadRepository productsReadRepository,");
+        variantListHandler.ShouldContain("IProductVariantsReadRepository productVariantsReadRepository)");
+        variantListHandler.ShouldContain("productsReadRepository.ExistsByIdAsync(query.ParentId, cancellationToken)");
+        variantListHandler.ShouldContain("var productVariants = await productVariantsReadRepository.GetPagedListAsync(");
+        var variantRepository = ReadGenerated("ProductVariantsReadRepository.cs");
+        variantRepository.ShouldContain("EfReadRepository<ModuleReadDbContext, Guid, ProductVariantReadDbModel>(dbContext)");
+        variantRepository.ShouldContain("ProductVariantDetailsReadModelMapper.ProjectTo(query)");
+        variantRepository.ShouldContain("Query.Where(item => item.ProductId == parentId && item.Id == id)");
+        variantRepository.ShouldContain(".FirstOrDefaultAsync(cancellationToken)");
+        variantRepository.ShouldContain("Query.Where(item => item.ProductId == parentId)");
+        variantRepository.ShouldContain("GetPagedResultAsync<");
+        variantRepository.ShouldContain("ProductVariantListItemReadModelSorting>(");
+        variantRepository.ShouldNotContain("_readDbContext");
+        variantRepository.ShouldNotContain("LongCountAsync(");
         code.ShouldContain(source => source.Contains(
             "IReadModelMapper<Guid, ProductVariantReadDbModel, ProductVariantListItemReadModel>", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains(
@@ -180,8 +187,6 @@ public sealed class GenerationTests
         code.ShouldContain(source => source.Contains("query = ApplyFilter(query, filter);", StringComparison.Ordinal)
             && source.Contains("matchExpression: item.Sku", StringComparison.Ordinal)
             && !source.Contains("Variants = parent.Variants", StringComparison.Ordinal));
-        code.ShouldContain(source => source.Contains("productsReadRepository.GetVariantsItemByIdAsync(", StringComparison.Ordinal));
-        code.ShouldContain(source => source.Contains("productsReadRepository.GetVariantsPageAsync(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("products/{productid:guid}/variants", StringComparison.Ordinal));
         var productConfiguration = ReadGenerated("ProductConfiguration.cs");
         productConfiguration.ShouldContain("AuditableEntityConfiguration<DomainAggregate>");
@@ -383,7 +388,7 @@ public sealed class GenerationTests
         backend.Write(aggregate, backend.Read(aggregate).Replace("ProductVariant.Create(productId:", "ProductVariant.Create(ownerId:",
             StringComparison.Ordinal));
         var job = ScratchBackend.Job(
-            "Configuration", "ChildConfiguration", "ReadDbModel", "ChildReadDbModel", "IReadRepository", "ReadRepository",
+            "Configuration", "ChildConfiguration", "ReadDbModel", "ChildReadDbModel", "ChildIReadRepository", "ChildReadRepository",
             "ChildDetailsReadModel", "ChildDetailsReadModelMapper");
 
         var files = await backend.RunAsync(job);
@@ -401,7 +406,7 @@ public sealed class GenerationTests
             }
             """.ReplaceLineEndings("\n"));
         source.ShouldNotContain("ReadDbModelConfiguration");
-        var repository = files.Single(file => Path.GetFileName(file.Path) == "ProductsReadRepository.cs");
+        var repository = files.Single(file => Path.GetFileName(file.Path) == "ProductVariantsReadRepository.cs");
         backend.Read(repository.Path).ShouldContain(".Where(item => item.OwnerId == parentId && item.Id == id)");
         await backend.RunLayerAsync("Infrastructure", backend.Read("tools/Generator/VerifyChildReadMapping.cs"));
     }
@@ -529,7 +534,7 @@ public sealed class GenerationTests
     [Theory(DisplayName = "Require the parent CLR key for built-in child persistence templates")]
     [InlineData("ChildConfiguration")]
     [InlineData("ChildReadDbModel")]
-    [InlineData("ReadRepository")]
+    [InlineData("ChildReadRepository")]
     public async Task RequiresParentForeignKeyForChildPersistence(string artifact)
     {
         using var backend = new ScratchBackend();
@@ -538,7 +543,7 @@ public sealed class GenerationTests
             "public ProductId ProductId { get; private set; }", "private ProductId ProductId { get; set; }",
             StringComparison.Ordinal));
 
-        var job = artifact == "ReadRepository"
+        var job = artifact == "ChildReadRepository"
             ? ScratchBackend.Job(artifact, "ChildDetailsReadModel")
             : ScratchBackend.Job(artifact);
         var exception = await Should.ThrowAsync<InvalidOperationException>(() => backend.RunAsync(job));

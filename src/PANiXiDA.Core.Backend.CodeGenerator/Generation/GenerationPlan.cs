@@ -106,7 +106,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
                 throw new InvalidOperationException($"Duplicate artifact name '{name}' in the bundled templates.");
             }
 
-            if (name is not ("IRepository" or "Repository" or "IReadRepository" or "ReadRepository"))
+            if (name is not ("IRepository" or "Repository"))
             {
                 var child = artifact with { Name = ChildArtifactPrefix + name, Child = true };
                 catalog.Add(child.Name, child);
@@ -230,21 +230,15 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         }
 
         var name = output.Artifact.Child ? output.Artifact.Name[ChildArtifactPrefix.Length..] : output.Artifact.Name;
-        if (name is "IReadRepository" or "ReadRepository")
-        {
-            return GetReadRepositoryModel(output) with
-            {
-                ChildReadContracts = [.. GetChildArtifacts(output, "ChildListItemReadModel")
-                    .Concat(GetChildArtifacts(output, "ChildDetailsReadModel"))
-                    .DistinctBy(child => child.Target)
-                    .Select(GetReadRepositoryModel)]
-            };
-        }
-
-        var usesFilter = name is "GetListQuery" or "GetListQueryValidator" or "GetListHandler" or "GetListEndpoint" or "GetListMapper";
+        var isReadRepository = name is "IReadRepository" or "ReadRepository";
+        var hasListItemReadModel = isReadRepository && HasArtifact(output, "ListItemReadModel");
+        var usesFilter = hasListItemReadModel
+            || name is "GetListQuery" or "GetListQueryValidator" or "GetListHandler" or "GetListEndpoint" or "GetListMapper";
 
         return model with
         {
+            HasDetailsReadModel = isReadRepository && HasArtifact(output, "DetailsReadModel"),
+            HasListItemReadModel = hasListItemReadModel,
             HasDetailsEndpoint = name == "CreateEndpoint" && HasArtifact(output, "GetDetailsEndpoint"),
             HasFilter = usesFilter && HasArtifact(output, "Filter"),
             HasFilterValidator = name == "GetListQueryValidator" && HasArtifact(output, "FilterValidator"),
@@ -253,17 +247,6 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
                     .Select(child => child.Model!)
                     .DistinctBy(child => child.Child!.Collection)]
                 : []
-        };
-    }
-
-    private ResourceModel GetReadRepositoryModel(PlannedArtifact output)
-    {
-        var hasListItemReadModel = HasArtifact(output, "ListItemReadModel");
-        return output.Model! with
-        {
-            HasDetailsReadModel = HasArtifact(output, "DetailsReadModel"),
-            HasListItemReadModel = hasListItemReadModel,
-            HasFilter = hasListItemReadModel && HasArtifact(output, "Filter")
         };
     }
 
@@ -374,7 +357,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
     {
         var belongsToParent = (artifact.Layer is ModuleLayer.Application or ModuleLayer.Infrastructure
             && artifact.RelativePath.StartsWith("Read/", StringComparison.Ordinal))
-            || artifact.Name == ChildConfigurationName;
+            || artifact.Name is ChildConfigurationName or "ChildIReadRepository";
         var directoryTarget = (belongsToParent ? parent : null) ?? target;
         var file = artifact.RelativePath.Replace(ResourcePlaceholder, target.Resource, StringComparison.Ordinal)
             .Replace(FeaturePlaceholder, target.Feature, StringComparison.Ordinal);
@@ -416,12 +399,10 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         var templatePath = job.Templates?.TryGetValue(artifact.Name, out var overridePath) == true
             ? repository.ResolvePath(overridePath, repository.TemplateBaseDirectory)
             : artifact.SourcePath;
-        if (templatePath == artifact.SourcePath && artifact.Name == "ReadRepository")
+        if (templatePath == artifact.SourcePath && artifact.Name == "ChildReadRepository"
+            && (model!.HasDetailsReadModel || model.HasListItemReadModel))
         {
-            foreach (var child in model!.ChildReadContracts)
-            {
-                ValidateChildForeignKey(child);
-            }
+            ValidateChildForeignKey(model);
         }
 
         if (templatePath == artifact.SourcePath && s_storageArtifacts.Contains(artifact.Name))

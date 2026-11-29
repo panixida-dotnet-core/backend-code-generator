@@ -1,37 +1,26 @@
-{{ resources = [model]
-   has_details = model.has_details_read_model
-   has_list = model.has_list_item_read_model
-   for child in model.child_read_contracts
-       resources = resources | array.add child
-       has_details = has_details || child.has_details_read_model
-       has_list = has_list || child.has_list_item_read_model
-   end }}{{ if model.child_read_contracts.size > 0 || model.has_search_filter }}using Microsoft.EntityFrameworkCore;
+{{ if model.child && model.has_details_read_model || model.has_search_filter }}using Microsoft.EntityFrameworkCore;
 
-{{ end }}using {{ model.module }}.Application.{{ model.feature }}.Abstractions;
-{{ for resource in resources }}{{ if resource.has_search_filter }}using {{ resource.module }}.Application.{{ resource.feature }}.Common.Filters;
-{{ end }}{{ end }}{{ if has_details }}using {{ model.module }}.Application.{{ model.feature }}.Read.GetDetails;
-{{ end }}{{ if has_list }}using {{ model.module }}.Application.{{ model.feature }}.Read.GetList;
+{{ end }}using {{ model.module }}.Application.{{ model.read_feature }}.Abstractions;
+{{ if model.has_search_filter }}using {{ model.module }}.Application.{{ model.feature }}.Common.Filters;
+{{ end }}{{ if model.has_details_read_model }}using {{ model.module }}.Application.{{ model.read_feature }}.Read.GetDetails;
+{{ end }}{{ if model.has_list_item_read_model }}using {{ model.module }}.Application.{{ model.read_feature }}.Read.GetList;
 {{ end }}using {{ model.module }}.Infrastructure.Persistence.Core;
-using {{ model.module }}.Infrastructure.Persistence.Features.{{ model.feature }}.Read.DbModels;
-{{ if has_details }}using {{ model.module }}.Infrastructure.Persistence.Features.{{ model.feature }}.Read.GetDetails;
-{{ end }}{{ if has_list }}using {{ model.module }}.Infrastructure.Persistence.Features.{{ model.feature }}.Read.GetList;
+using {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_feature }}.Read.DbModels;
+{{ if model.has_details_read_model }}using {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_feature }}.Read.GetDetails;
+{{ end }}{{ if model.has_list_item_read_model }}using {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_feature }}.Read.GetList;
 {{ end }}
-namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.feature }}.Read;
+namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_feature }}.Read;
 
 public sealed class {{ model.feature }}ReadRepository({{ model.module_name }}ReadDbContext dbContext) :
     EfReadRepository<{{ model.module_name }}ReadDbContext, Guid, {{ model.resource }}ReadDbModel>(dbContext),
     I{{ model.feature }}ReadRepository
 {
-{{ has_members = false }}{{ if model.child_read_contracts.size > 0 }}    private readonly {{ model.module_name }}ReadDbContext _readDbContext = dbContext;
-{{ has_members = true }}{{ end }}{{ for model in resources }}{{ if model.has_details_read_model }}{{ if has_members }}
-{{ end }}    public Task<{{ model.resource }}DetailsReadModel?> {{ if model.child }}Get{{ model.child.collection }}ItemByIdAsync{{ else }}GetByIdAsync{{ end }}(
+{{ if model.has_details_read_model }}    public Task<{{ model.resource }}DetailsReadModel?> GetByIdAsync(
 {{ if model.child }}        Guid parentId,
 {{ end }}        Guid id,
         CancellationToken cancellationToken)
     {
-{{ if model.child }}        var query = _readDbContext.Set<{{ model.resource }}ReadDbModel>()
-            .AsNoTracking()
-            .Where(item => item.{{ csharp_argument model.child.foreign_key false }} == parentId && item.Id == id);
+{{ if model.child }}        var query = Query.Where(item => item.{{ csharp_argument model.child.foreign_key false }} == parentId && item.Id == id);
 
         return {{ model.resource }}DetailsReadModelMapper.ProjectTo(query)
             .FirstOrDefaultAsync(cancellationToken);
@@ -39,49 +28,29 @@ public sealed class {{ model.feature }}ReadRepository({{ model.module_name }}Rea
             id,
             cancellationToken);
 {{ end }}    }
-{{ has_members = true }}{{ end }}{{ if model.has_list_item_read_model }}{{ if has_members }}
-{{ end }}    public {{ if model.child }}async {{ end }}Task<PaginationResult<{{ model.resource }}ListItemReadModel>> {{ if model.child }}Get{{ model.child.collection }}PageAsync{{ else }}GetPagedListAsync{{ end }}(
+{{ end }}{{ if model.has_list_item_read_model }}{{ if model.has_details_read_model }}
+{{ end }}    public Task<PaginationResult<{{ model.resource }}ListItemReadModel>> GetPagedListAsync(
 {{ if model.child }}        Guid parentId,
 {{ end }}{{ if model.has_search_filter }}        {{ model.feature }}Filter filter,
 {{ end }}        PaginationParameters paginationParameters,
         SortingParameters sortingParameters,
         CancellationToken cancellationToken)
     {
-{{ if model.child }}        var query = _readDbContext.Set<{{ model.resource }}ReadDbModel>()
-            .AsNoTracking()
-            .Where(item => item.{{ csharp_argument model.child.foreign_key false }} == parentId);
+{{ if model.child }}        var query = Query.Where(item => item.{{ csharp_argument model.child.foreign_key false }} == parentId);
 {{ if model.has_search_filter }}        query = ApplyFilter(query, filter);
 {{ end }}
-        var totalCount = await query.LongCountAsync(cancellationToken);
-        if (totalCount == 0)
-        {
-            return PaginationResult<{{ model.resource }}ListItemReadModel>.Empty(
-                paginationParameters.PageNumber,
-                paginationParameters.PageSize);
-        }
-
-        var projected = {{ model.resource }}ListItemReadModelMapper.ProjectTo(query);
-        var sorted = {{ model.resource }}ListItemReadModelSorting.ApplySorting(projected, sortingParameters);
-        var items = await ApplyPagination(sorted, paginationParameters)
-            .ToListAsync(cancellationToken);
-
-        return PaginationResult<{{ model.resource }}ListItemReadModel>.Create(
-            items,
-            paginationParameters.PageNumber,
-            paginationParameters.PageSize,
-            totalCount);
-{{ else }}{{ if model.has_search_filter }}        var query = ApplyFilter(Query, filter);
+{{ else if model.has_search_filter }}        var query = ApplyFilter(Query, filter);
 
 {{ end }}        return GetPagedResultAsync<
             {{ model.resource }}ListItemReadModel,
             {{ model.resource }}ListItemReadModelMapper,
             {{ model.resource }}ListItemReadModelSorting>(
-                query: {{ if model.has_search_filter }}query{{ else }}Query{{ end }},
+                query: {{ if model.child || model.has_search_filter }}query{{ else }}Query{{ end }},
                 paginationParameters: paginationParameters,
                 sortingParameters: sortingParameters,
                 cancellationToken: cancellationToken);
-{{ end }}    }
-{{ has_members = true }}{{ end }}{{ end }}{{ for model in resources }}{{ if model.has_search_filter }}
+    }
+{{ end }}{{ if model.has_search_filter }}
     private static IQueryable<{{ model.resource }}ReadDbModel> ApplyFilter(
         IQueryable<{{ model.resource }}ReadDbModel> query,
         {{ model.feature }}Filter filter)
@@ -99,4 +68,4 @@ public sealed class {{ model.feature }}ReadRepository({{ model.module_name }}Rea
 {{ indent = "            "
    include "SearchPredicate.sbn" }});
     }
-{{ end }}{{ end }}}
+{{ end }}}
