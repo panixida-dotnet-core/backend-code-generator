@@ -152,10 +152,10 @@ internal static class ResourceModelFactory
             id.Name,
             route,
             fields.All,
-            CommandComponentNames.Bind(fields.Create, child is null ? [] : ["ParentId"]),
-            CommandComponentNames.Bind(fields.Update, child is null ? ["Id"] : ["Id", "ParentId"]),
-            CodeFieldFactory.SelectProjection(projections.Details, readableFields, "detailsFields"),
-            CodeFieldFactory.SelectProjection(projections.List, readableFields, "listFields"),
+            FieldComponentNames.BindCommands(fields.Create, child is null ? [] : ["ParentId"]),
+            FieldComponentNames.BindCommands(fields.Update, child is null ? ["Id"] : ["Id", "ParentId"]),
+            FieldComponentNames.BindRead(CodeFieldFactory.SelectProjection(projections.Details, readableFields, "detailsFields")),
+            FieldComponentNames.BindRead(CodeFieldFactory.SelectProjection(projections.List, readableFields, "listFields")),
             child);
 
         return model with

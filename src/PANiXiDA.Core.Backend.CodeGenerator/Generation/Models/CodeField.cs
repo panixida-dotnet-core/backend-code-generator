@@ -18,6 +18,7 @@ internal sealed record CodeField(
 
     public IReadOnlyList<ValueComponent>? NullableFactoryComponents { get; init; }
     public IReadOnlyList<CommandComponent>? CommandComponents { get; init; }
+    public IReadOnlyList<ReadComponent> ReadComponents { get; init; } = [];
 
     public string LocalName => char.ToLowerInvariant(Name[0]) + Name[1..];
 
@@ -30,5 +31,5 @@ internal sealed record CodeField(
     public StorageComponent[] StorageComponents =>
         [.. Components!.Select(component => new StorageComponent(component, Name, Optional))];
 
-    public StorageComponent RequiredStorageComponent => StorageComponents.First(component => !component.Optional);
+    public ReadComponent RequiredReadComponent => ReadComponents.First(component => !component.Storage.Optional);
 }

@@ -80,8 +80,6 @@ internal sealed record ResourceModel(
 
     public CodeField[] UpdateValidationFields => [.. UpdateFields.Where(item => item.HasValidation)];
 
-    public bool HasCompoundDetails => DetailsFields.Any(item => item.Composite);
-
     public bool HasCompoundList => ListFields.Any(item => item.Composite);
 
     private IEnumerable<string> ReservedWriteNames =>

@@ -16,4 +16,10 @@ internal static partial class Get{{ model.feature }}ListMapper
 
     internal static partial PaginationResult<{{ model.resource }}ListItemResponse> ToResponse(
         PaginationResult<{{ model.resource }}ListItemReadModel> page);
-}
+{{ if model.has_compound_list }}
+{{ fields = model.list_fields
+   read_model_type = model.resource + "ListItemReadModel"
+   response_type = model.resource + "ListItemResponse"
+   access = "private"
+   method_name = "ToItemResponse"
+   include "ReadResponseMapping.sbn" }}{{ end }}}

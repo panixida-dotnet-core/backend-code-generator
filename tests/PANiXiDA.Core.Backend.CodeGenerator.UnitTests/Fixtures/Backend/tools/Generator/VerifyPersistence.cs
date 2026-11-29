@@ -50,29 +50,21 @@ var rows = new[]
 }.AsQueryable();
 
 var products = ProductDetailsReadModelMapper.ProjectTo(rows).ToArray();
-Check(products[0].ListPrice is { Amount: 35m, Currency: "USD" }, "The product price should come from the flat columns.");
-Check(products[1].ListPrice is null, "Null price columns should produce a null product price.");
+Check(products[0] is { Amount: 35m, Currency: "USD" }, "The product price should come from the flat columns.");
+Check(products[1] is { Amount: null, Currency: null }, "Null columns should produce null price components.");
 var variants = ProductVariantListItemReadModelMapper.ProjectTo(rows).ToArray();
-Check(variants[0].Price is { Amount: 20m, Currency: "USD" }, "The variant price should come from the flat columns.");
-Check(variants[0].Discount is { Amount: 5m, Currency: null }, "A present discount can have a null component.");
-Check(variants[1].Discount is null, "Null discount columns should produce a null discount.");
+Check(variants[0] is { PriceAmount: 20m, PriceCurrency: "USD" }, "The variant price should come from the flat columns.");
+Check(variants[0] is { DiscountAmount: 5m, DiscountCurrency: null }, "A present discount can have a null component.");
+Check(variants[1] is { DiscountAmount: null, DiscountCurrency: null }, "Absent discount columns should stay null.");
 var variantDetails = ProductVariantDetailsReadModelMapper.ProjectTo(rows).ToArray();
-Check(variantDetails[0].Price is { Amount: 20m, Currency: "USD" }, "Variant details should preserve the required price.");
-Check(variantDetails[0].Discount is { Amount: 5m, Currency: null }, "Variant details should preserve nullable components.");
-Check(variantDetails[1].Discount is null, "Variant details should preserve an absent discount.");
+Check(variantDetails[0] is { PriceAmount: 20m, PriceCurrency: "USD" }, "Variant details should preserve the required price.");
+Check(variantDetails[0] is { DiscountAmount: 5m, DiscountCurrency: null }, "Variant details should preserve nullable components.");
+Check(variantDetails[1] is { DiscountAmount: null, DiscountCurrency: null }, "Variant details should preserve an absent discount.");
 
 var query = read.Set<ProductReadDbModel>();
-var productDetailsQuery = ProductDetailsReadModelMapper.ProjectTo(query);
-var variantDetailsQuery = ProductVariantDetailsReadModelMapper.ProjectTo(query);
-Check(!productDetailsQuery.Expression.ToString().Contains("MapListPrice(", StringComparison.Ordinal),
-    "The product details projection should inline the value mapping.");
-var variantDetailsExpression = variantDetailsQuery.Expression.ToString();
-Check(!variantDetailsExpression.Contains("MapPrice(", StringComparison.Ordinal)
-    && !variantDetailsExpression.Contains("MapDiscount(", StringComparison.Ordinal),
-    "The variant details projection should inline the value mappings.");
-var productSql = productDetailsQuery.ToQueryString();
+var productSql = ProductDetailsReadModelMapper.ProjectTo(query).ToQueryString();
 var variantSql = ProductVariantListItemReadModelMapper.ProjectTo(query).ToQueryString();
-var variantDetailsSql = variantDetailsQuery.ToQueryString();
+var variantDetailsSql = ProductVariantDetailsReadModelMapper.ProjectTo(query).ToQueryString();
 Check(productSql.Contains("list_price_amount", StringComparison.Ordinal), "The product projection should select its component columns.");
 Check(variantSql.Contains("discount_amount", StringComparison.Ordinal), "The child projection should select its component columns.");
 Check(variantSql.Contains("product_id", StringComparison.Ordinal), "The child projection should join through product_id.");

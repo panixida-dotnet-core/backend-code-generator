@@ -1,6 +1,4 @@
-{{ details_type = model.resource + "DetailsReadModel"
-   source_type = model.resource + "ReadDbModel"
-   source_name = model.details_variable }}using {{ model.module }}.Application.{{ model.read_feature }}.Read.GetDetails;
+using {{ model.module }}.Application.{{ model.read_feature }}.Read.GetDetails;
 using {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_feature }}.Read.DbModels;
 
 using Riok.Mapperly.Abstractions;
@@ -8,30 +6,9 @@ using Riok.Mapperly.Abstractions;
 namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_feature }}.Read.GetDetails;
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
-internal sealed partial class {{ details_type }}Mapper
-    : IReadModelMapper<Guid, {{ model.read_db_resource }}ReadDbModel, {{ details_type }}>
+internal sealed partial class {{ model.resource }}DetailsReadModelMapper
+    : IReadModelMapper<Guid, {{ model.read_db_resource }}ReadDbModel, {{ model.resource }}DetailsReadModel>
 {
-{{ if model.child }}    public static IQueryable<{{ details_type }}> ProjectTo(
-        IQueryable<{{ model.read_db_resource }}ReadDbModel> query) =>
-        Project{{ model.child.collection }}(query.SelectMany(parent => parent.{{ csharp_argument model.child.collection false }}));
-
-    private static partial IQueryable<{{ details_type }}> Project{{ model.child.collection }}(
-        IQueryable<{{ source_type }}> query);
-{{ else }}    public static partial IQueryable<{{ details_type }}> ProjectTo(
-        IQueryable<{{ source_type }}> query);
-{{ end }}
-{{ for field in model.details_fields }}{{ if field.composite }}    [MapPropertyFromSource(
-        nameof({{ details_type }}.{{ field.name }}),
-        Use = nameof(Map{{ field.name }}))]
-{{ end }}{{ end }}    private static partial {{ details_type }} ToReadModel(
-        {{ source_type }} {{ source_name }});
-{{ if model.has_compound_details }}{{ for field in model.details_fields }}{{ if field.composite }}
-    private static {{ details_type }}.{{ field.name }}Value{{ if field.optional }}?{{ end }} Map{{ field.name }}(
-        {{ source_type }} {{ source_name }}) =>
-{{ if field.optional }}        {{ source_name }}.{{ field.required_storage_component.property_name }} == null
-            ? null
-            : new {{ details_type }}.{{ field.name }}Value(
-{{ for component in field.storage_components }}                {{ source_name }}.{{ component.read_value }}{{ if for.last }});{{ else }},{{ end }}
-{{ end }}{{ else }}        new {{ details_type }}.{{ field.name }}Value(
-{{ for component in field.storage_components }}            {{ source_name }}.{{ component.read_value }}{{ if for.last }});{{ else }},{{ end }}
-{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}}
+{{ read_model_type = model.resource + "DetailsReadModel"
+   fields = model.details_fields
+   include "ReadModelProjection.sbn" }}}

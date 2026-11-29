@@ -26,7 +26,7 @@ public sealed class CommandComponentNamesTests
             new("ListPrice", "", true, "Money", null, false, listPrice) { NullableFactoryComponents = listPrice }
         ];
 
-        var bound = CommandComponentNames.Bind(fields, ["Id"]);
+        var bound = FieldComponentNames.BindCommands(fields, ["Id"]);
 
         bound[0].ShouldBe(fields[0]);
         bound[1].CommandComponents.ShouldBe(

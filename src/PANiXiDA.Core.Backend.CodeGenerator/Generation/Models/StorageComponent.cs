@@ -23,20 +23,17 @@ internal sealed record StorageComponent(ValueComponent Component, string FieldNa
     public bool Optional => Component.Type.EndsWith('?');
     public string ReadType => OptionalOwner && !Optional ? Component.Type + "?" : Component.Type;
     public bool RequiredString => ReadType == "string";
-    public string ReadValue
-    {
-        get
-        {
-            if (!OptionalOwner || Optional)
-            {
-                return PropertyName;
-            }
-
-            return Component.Type == "string" ? PropertyName + "!" : PropertyName + "!.Value";
-        }
-    }
-
     private string SeparatedName => $"{FieldName}_{Name}";
+
+    internal string GetReadValue(string name)
+    {
+        if (!OptionalOwner || Optional)
+        {
+            return name;
+        }
+
+        return Component.Type == "string" ? name + "!" : name + "!.Value";
+    }
 
     internal static void Validate(IReadOnlyList<CodeField> fields, string? foreignKey)
     {

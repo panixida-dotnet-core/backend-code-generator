@@ -1,0 +1,14 @@
+{{ source_type = model.resource + "ReadDbModel" }}{{ if model.child }}    public static IQueryable<{{ read_model_type }}> ProjectTo(
+        IQueryable<{{ model.read_db_resource }}ReadDbModel> query) =>
+        Project{{ model.child.collection }}(query.SelectMany(parent => parent.{{ csharp_argument model.child.collection false }}));
+
+    private static partial IQueryable<{{ read_model_type }}> Project{{ model.child.collection }}(
+        IQueryable<{{ source_type }}> query);
+{{ else }}    public static partial IQueryable<{{ read_model_type }}> ProjectTo(
+        IQueryable<{{ source_type }}> query);
+{{ end }}
+{{ for field in fields }}{{ for component in field.read_components }}{{ if component.source_name != component.name }}    [MapProperty(
+        nameof({{ source_type }}.{{ component.source_name }}),
+        nameof({{ read_model_type }}.{{ component.name }}))]
+{{ end }}{{ end }}{{ end }}    private static partial {{ read_model_type }} ToReadModel(
+        {{ source_type }} {{ model.details_variable }});

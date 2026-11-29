@@ -1,0 +1,15 @@
+{{ for field in fields }}{{ if field.composite }}    [MapPropertyFromSource(
+        nameof({{ response_type }}.{{ field.name }}),
+        Use = nameof(Map{{ field.name }}))]
+{{ end }}{{ end }}    {{ access }} static partial {{ response_type }} {{ method_name }}(
+        {{ read_model_type }} readModel);
+{{ for field in fields }}{{ if field.composite }}
+    private static {{ response_type }}.{{ field.name }}Value{{ if field.optional }}?{{ end }} Map{{ field.name }}(
+        {{ read_model_type }} readModel) =>
+{{ if field.optional }}        readModel.{{ field.required_read_component.name }} == null
+            ? null
+            : new {{ response_type }}.{{ field.name }}Value(
+{{ for component in field.read_components }}                readModel.{{ component.response_value }}{{ if for.last }});{{ else }},{{ end }}
+{{ end }}{{ else }}        new {{ response_type }}.{{ field.name }}Value(
+{{ for component in field.read_components }}            readModel.{{ component.response_value }}{{ if for.last }});{{ else }},{{ end }}
+{{ end }}{{ end }}{{ end }}{{ end }}

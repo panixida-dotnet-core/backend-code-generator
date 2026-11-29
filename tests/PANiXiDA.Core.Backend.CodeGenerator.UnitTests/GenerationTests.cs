@@ -128,12 +128,34 @@ public sealed class GenerationTests
         var productDetailsMapper = ReadGenerated("ProductDetailsReadModelMapper.cs");
         productDetailsMapper.ShouldContain("partial IQueryable<ProductDetailsReadModel> ProjectTo(");
         productDetailsMapper.ShouldContain("private static partial ProductDetailsReadModel ToReadModel(");
+        productDetailsMapper.ShouldContain("nameof(ProductDetailsReadModel.Amount)");
         var variantDetailsMapper = ReadGenerated("ProductVariantDetailsReadModelMapper.cs");
         variantDetailsMapper.ShouldContain("ProjectVariants(query.SelectMany(parent => parent.Variants))");
         variantDetailsMapper.ShouldContain("private static partial ProductVariantDetailsReadModel ToReadModel(");
         variantDetailsMapper.ShouldNotContain("new ProductVariantDetailsReadModel\n");
-        code.ShouldContain(source => source.Contains("public sealed record ProductVariantListItemReadModel : IReadModel", StringComparison.Ordinal)
-            && source.Contains("public Guid Id { get; init; }", StringComparison.Ordinal));
+        ReadGenerated("ProductDetailsReadModel.cs").ShouldContain("""
+            public sealed record ProductDetailsReadModel(
+                Guid Id,
+                string Name,
+                string Kind,
+                string? Description,
+                decimal? Amount,
+                string? Currency) : IReadModel;
+            """.ReplaceLineEndings("\n"));
+        foreach (var modelName in new[] { "ProductVariantDetailsReadModel", "ProductVariantListItemReadModel" })
+        {
+            ReadGenerated($"{modelName}.cs").ShouldContain(
+                $$"""
+                public sealed record {{modelName}}(
+                    Guid Id,
+                    string Sku,
+                    decimal PriceAmount,
+                    string PriceCurrency,
+                    decimal? DiscountAmount,
+                    string? DiscountCurrency,
+                    int Stock) : IReadModel;
+                """.ReplaceLineEndings("\n"));
+        }
         files.ShouldContain(file => file.Path.EndsWith(
             Path.Combine("Products", "Common", "Filters", "ProductsFilter.cs"), StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("public sealed record ProductsFilter(string? Search = null) : IFilter;", StringComparison.Ordinal));
@@ -267,7 +289,7 @@ public sealed class GenerationTests
         Directory.EnumerateFiles(backend.Root, "*.sbn", SearchOption.AllDirectories).ShouldBeEmpty();
 
         await backend.RunLayerAsync("Infrastructure", backend.Read("tools/Generator/VerifyPersistence.cs"));
-        await backend.BuildLayerAsync("Presentation");
+        await backend.RunLayerAsync("Presentation", backend.Read("tools/Generator/VerifyReadResponses.cs"));
 
         string ReadGenerated(string name) =>
             backend.Read(files.Single(file => Path.GetFileName(file.Path) == name).Path);
