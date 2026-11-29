@@ -137,7 +137,17 @@ The generated read repository includes each method when its corresponding `Detai
 
 The aggregate owns the read repository. `IReadRepository` declares the aggregate and child methods in one interface. `ChildReadRepository` implements collection-specific methods such as `GetVariantsItemByIdAsync` and `GetVariantsPageAsync` in a partial file of that repository. Include `IReadRepository`, `ReadRepository`, `ReadDbModel`, and the child artifacts when scaffolding a new aggregate with child reads. When adding child reads to an existing aggregate, regenerate or update its `IReadRepository`. Remove `ChildIReadRepository` from configurations using the former artifact and remove its obsolete generated files.
 
-Child read use cases, projections, and mappers live under the aggregate feature. `ChildReadDbModel` maps an owned collection on the aggregate's EF read model to the same table as the write configuration. Child list methods use the aggregate query, read-model mapper, and sorting to paginate in the database. When regenerating child reads from an older scaffold, remove the former read files from the separate child feature folders.
+Child read use cases, projections, and mappers live under the aggregate feature. `ChildReadDbModel` derives from `ReadDbModel<Guid>` and exposes a reference navigation to the aggregate read model, such as `Product`. EF uses the inherited `Id` as the primary key and pairs `Product` with `ProductId` by convention. The generator adds `[ForeignKey]` when the CLR foreign key does not match the navigation convention. Child list methods use the aggregate query, read-model mapper, and sorting to paginate in the database. When regenerating child reads from an older scaffold, remove the former read files from the separate child feature folders and update any references to the former `Parent` navigation.
+
+When a child `resource` produces a different table name than the domain entity, the generator includes a read configuration that maps to the write table. For example, the `CatalogVariant` resource for the `ProductVariant` entity maps to `product_variants`. Apply the generated configuration in the module's read context after the base registrations. Import the namespace containing the generated read model.
+
+```csharp
+protected override void OnModelCreating(ModelBuilder modelBuilder)
+{
+    base.OnModelCreating(modelBuilder);
+    CatalogVariantReadDbModelConfiguration.Configure(modelBuilder);
+}
+```
 
 Select `Filter` and `FilterValidator` to generate the feature's `IFilter` record and FluentValidation validator under `Application/<Feature>/Common/Filters`. Use `ChildFilter` and `ChildFilterValidator` for a child feature. These artifacts can be generated independently of read operations.
 

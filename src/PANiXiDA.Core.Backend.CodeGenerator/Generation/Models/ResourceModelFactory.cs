@@ -92,6 +92,7 @@ internal static class ResourceModelFactory
         }
 
         var routeId = char.ToLowerInvariant(parent.Resource[0]) + parent.Resource[1..] + "Id";
+        var table = GetTableName(entity.Name);
         var child = new ChildModel(
             parent.Domain,
             parent.Feature,
@@ -101,7 +102,9 @@ internal static class ResourceModelFactory
             routeId,
             settings.Collection,
             entity.Name,
-            entity.Name.Pluralize(inputIsKnownToBeSingular: false).Underscore().ToLowerInvariant(),
+            table,
+            GetReadNavigation(parent.Resource, target.Resource, foreignKey, fields),
+            table != GetTableName(target.Resource),
             [.. CodeFieldFactory.GetFields(aggregate, nullability)
                 .Where(field => field.RequiredString || (field.Composite && !field.Optional))],
             settings.CreateMethod,
@@ -115,6 +118,32 @@ internal static class ResourceModelFactory
             (fields, createFields, updateFields),
             (settings.DetailsFields, settings.ListFields),
             child);
+    }
+
+    private static string GetTableName(string resource) =>
+        resource.Pluralize(inputIsKnownToBeSingular: false).Underscore().ToLowerInvariant();
+
+    private static string GetReadNavigation(
+        string parentResource, string resource, string? foreignKey, IReadOnlyList<CodeField> fields)
+    {
+        var takenNames = fields.SelectMany(field => field.Composite
+                ? field.StorageComponents.Select(component => component.PropertyName)
+                : [field.Name])
+            .Append(DomainTypeInspector.IdPropertyName)
+            .Append(resource + "ReadDbModel")
+            .ToHashSet(StringComparer.Ordinal);
+        if (foreignKey is not null)
+        {
+            takenNames.Add(foreignKey);
+        }
+
+        var navigation = parentResource;
+        for (var suffix = 1; takenNames.Contains(navigation); suffix++)
+        {
+            navigation = $"Parent{parentResource}{suffix}";
+        }
+
+        return navigation;
     }
 
     private static ResourceModel MakeModel(

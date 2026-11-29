@@ -71,6 +71,10 @@ void VerifyChildRelationship()
     var relationship = writeChild.GetForeignKeys().Single();
     Check(!relationship.IsOwnership && relationship.IsRequired && relationship.DeleteBehavior == DeleteBehavior.Cascade,
         "Variants should have a required relationship with cascade deletion in the write model.");
+    var readRelationship = readChild.GetForeignKeys().Single();
+    Check(!readRelationship.IsOwnership && readRelationship.IsRequired
+        && readRelationship.DependentToPrincipal?.Name == nameof(ProductVariantReadDbModel.Product),
+        "Variants should use the Product navigation of a regular required relationship in the read model.");
     Check(writeChild.GetIndexes().Any(index => index.Properties.SequenceEqual(relationship.Properties)),
         "The write model should index the foreign key.");
     Check(write.Set<Product>().ToQueryString().Contains("product_variants", StringComparison.Ordinal),

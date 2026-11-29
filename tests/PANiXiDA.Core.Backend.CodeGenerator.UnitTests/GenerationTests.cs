@@ -119,7 +119,7 @@ public sealed class GenerationTests
             "IReadModelMapper<Guid, ProductReadDbModel, ProductVariantDetailsReadModel>", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("public sealed record ProductVariantListItemReadModel : IReadModel", StringComparison.Ordinal)
             && source.Contains("public Guid Id { get; init; }", StringComparison.Ordinal));
-        code.ShouldContain(source => source.Contains("[Table(\"product_variants\")]", StringComparison.Ordinal)
+        code.ShouldContain(source => source.Contains("ProductVariantReadDbModel : ReadDbModel<Guid>", StringComparison.Ordinal)
             && source.Contains("public List<ProductVariantReadDbModel> Variants", StringComparison.Ordinal));
         files.ShouldContain(file => file.Path.EndsWith(
             Path.Combine("Products", "Common", "Filters", "ProductsFilter.cs"), StringComparison.Ordinal));
@@ -180,9 +180,14 @@ public sealed class GenerationTests
         productReadDbModel.ShouldContain("public decimal? ListPriceAmount");
         productReadDbModel.ShouldContain("public string? ListPriceCurrency");
         var variantReadDbModel = ReadGenerated("ProductVariantReadDbModel.cs");
-        variantReadDbModel.ShouldContain("[PrimaryKey(nameof(Id))]");
-        variantReadDbModel.ShouldContain("[ForeignKey(nameof(ProductId))]");
+        variantReadDbModel.ShouldNotContain("[Owned]");
+        variantReadDbModel.ShouldNotContain("[PrimaryKey(");
+        variantReadDbModel.ShouldNotContain("[ForeignKey(");
+        variantReadDbModel.ShouldNotContain("[Table(");
+        variantReadDbModel.ShouldNotContain("ToTable(");
+        variantReadDbModel.ShouldNotContain("public Guid Id");
         variantReadDbModel.ShouldContain("public Guid ProductId");
+        variantReadDbModel.ShouldContain("public ProductReadDbModel? Product");
         variantReadDbModel.ShouldContain("public decimal PriceAmount");
         variantReadDbModel.ShouldContain("public required string PriceCurrency");
         variantReadDbModel.ShouldContain("public decimal? DiscountAmount");
@@ -215,6 +220,33 @@ public sealed class GenerationTests
 
         string ReadGenerated(string name) =>
             backend.Read(files.Single(file => Path.GetFileName(file.Path) == name).Path);
+    }
+
+    [Fact(DisplayName = "Map a child read model to its write table and non-conventional foreign key")]
+    public async Task MapsRenamedChildReadModel()
+    {
+        using var backend = new ScratchBackend();
+        const string child = ScratchBackend.DomainDirectory + "/Products/Entities/ProductVariants/ProductVariant.cs";
+        backend.Write(child, backend.Read(child)
+            .Replace("ProductId = productId;", "OwnerId = productId;", StringComparison.Ordinal)
+            .Replace("public ProductId ProductId", "public ProductId OwnerId", StringComparison.Ordinal)
+            .Replace("productId", "ownerId", StringComparison.Ordinal)
+            .Replace("    public ProductSku Sku", "    public string? Product { get; private set; }\n    public ProductSku Sku",
+                StringComparison.Ordinal));
+        const string aggregate = ScratchBackend.DomainDirectory + "/Products/Product.cs";
+        backend.Write(aggregate, backend.Read(aggregate).Replace("ProductVariant.Create(productId:", "ProductVariant.Create(ownerId:",
+            StringComparison.Ordinal));
+        var job = ScratchBackend.Job("Configuration", "ChildConfiguration", "ReadDbModel", "ChildReadDbModel");
+        job["models"]![0]!["children"]![0]!["resource"] = "CatalogVariant";
+
+        var files = await backend.RunAsync(job);
+
+        var source = backend.Read(files.Single(file => Path.GetFileName(file.Path) == "CatalogVariantReadDbModel.cs").Path);
+        source.ShouldContain("CatalogVariantReadDbModel : ReadDbModel<Guid>");
+        source.ShouldContain("[ForeignKey(nameof(OwnerId))]");
+        source.ShouldContain("public ProductReadDbModel? ParentProduct1");
+        source.ShouldContain("entity.ToTable(\"product_variants\", entity.Metadata.GetSchema());");
+        await backend.RunLayerAsync("Infrastructure", backend.Read("tools/Generator/VerifyChildReadMapping.cs"));
     }
 
     [Theory(DisplayName = "Generate aggregate relationships for planned and existing child configurations")]
