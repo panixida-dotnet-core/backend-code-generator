@@ -25,16 +25,6 @@ internal sealed record StorageComponent(ValueComponent Component, string FieldNa
     public bool RequiredString => ReadType == "string";
     private string SeparatedName => $"{FieldName}_{Name}";
 
-    internal string GetReadValue(string name)
-    {
-        if (!OptionalOwner || Optional)
-        {
-            return name;
-        }
-
-        return Component.Type == "string" ? name + "!" : name + "!.Value";
-    }
-
     internal static void Validate(IReadOnlyList<CodeField> fields, string? foreignKey)
     {
         var properties = fields.Where(field => !field.Composite).Select(field => field.Name).ToHashSet(StringComparer.Ordinal);

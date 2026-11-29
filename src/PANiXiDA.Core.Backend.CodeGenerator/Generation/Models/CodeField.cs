@@ -30,6 +30,4 @@ internal sealed record CodeField(
 
     public StorageComponent[] StorageComponents =>
         [.. Components!.Select(component => new StorageComponent(component, Name, Optional))];
-
-    public ReadComponent RequiredReadComponent => ReadComponents.First(component => !component.Storage.Optional);
 }

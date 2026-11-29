@@ -78,8 +78,6 @@ internal sealed record ResourceModel(
 
     public CodeField[] UpdateValidationFields => [.. UpdateFields.Where(item => item.HasValidation)];
 
-    public bool HasCompoundList => ListFields.Any(item => item.Composite);
-
     private IEnumerable<string> ReservedWriteNames =>
         s_writeLocals
             .Append(WriteRepositoryParameter)
