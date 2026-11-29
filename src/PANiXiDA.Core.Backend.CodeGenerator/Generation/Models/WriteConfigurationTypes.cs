@@ -44,8 +44,12 @@ internal sealed record WriteConfigurationTypes(
     internal static string GetLambdaParameter(string name, string? enclosingParameter)
     {
         var parameter = char.ToLowerInvariant(name[0]) + name[1..];
-        var enclosingName = enclosingParameter?.TrimStart('@');
-        while (parameter == "builder" || parameter == enclosingName)
+        if (parameter == "builder")
+        {
+            parameter = "builderValue";
+        }
+
+        if (parameter == enclosingParameter?.TrimStart('@'))
         {
             parameter += "Value";
         }
