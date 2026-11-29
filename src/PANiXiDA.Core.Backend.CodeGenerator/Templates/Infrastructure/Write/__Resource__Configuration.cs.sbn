@@ -1,7 +1,6 @@
 {{ configuration = model.configuration_types
    aggregate_type = configuration.aggregate_type }}using Microsoft.EntityFrameworkCore;
-{{ if model.child && model.has_compound_fields }}using Microsoft.EntityFrameworkCore.Metadata;
-{{ end }}using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.aggregate_feature }}.Write;
 
@@ -9,44 +8,46 @@ namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.aggreg
 {{ end }}{{ if configuration.imports.size > 0 && configuration.aliases.size > 0 }}
 {{ end }}{{ for alias in configuration.aliases }}using {{ alias }};
 {{ end }}
-{{ if model.child }}internal sealed class {{ model.resource }}Configuration
+{{ if model.child }}{{ foreign_key = csharp_argument model.child.foreign_key false }}internal sealed class {{ model.resource }}RelationshipConfiguration
     : IEntityTypeConfiguration<{{ aggregate_type }}>
 {
     public void Configure(EntityTypeBuilder<{{ aggregate_type }}> builder)
     {
-        builder.OwnsMany(item => item.{{ model.child.collection }}, ConfigureChild);
-    }
+        builder.HasMany(item => item.{{ model.child.collection }})
+            .WithOne()
+            .HasForeignKey(item => item.{{ foreign_key }})
+            .OnDelete(DeleteBehavior.Cascade);
 
-    private static void ConfigureChild(
-        OwnedNavigationBuilder<{{ aggregate_type }}, {{ configuration.entity_type }}> builder)
+        builder.Navigation(item => item.{{ model.child.collection }})
+            .UsePropertyAccessMode(PropertyAccessMode.Field)
+            .AutoInclude();
+    }
+}
+
+internal sealed class {{ model.resource }}Configuration
+    : IEntityTypeConfiguration<{{ configuration.entity_type }}>
+{
+    public void Configure(EntityTypeBuilder<{{ configuration.entity_type }}> builder)
     {
-        builder.WithOwner().HasForeignKey(item => item.{{ csharp_argument model.child.foreign_key false }});{{ else }}internal sealed class {{ model.resource }}Configuration : AuditableEntityConfiguration<{{ aggregate_type }}>
+        builder.HasKey(item => new { item.{{ foreign_key }}, item.Id });{{ else }}internal sealed class {{ model.resource }}Configuration : AuditableEntityConfiguration<{{ aggregate_type }}>
 {
     protected override void ConfigureEntity(EntityTypeBuilder<{{ aggregate_type }}> builder)
     {
         builder.HasKey(item => item.Id);{{ end }}
 
         builder.Property(item => item.Id)
-            .HasColumnOrder(0)
             .HasConversion(
                 id => id.Value,
                 value => {{ configuration.id_type }}.Create(value).Value)
             .ValueGeneratedNever();
 {{ if model.child }}
-        builder.HasKey(item => new { item.{{ csharp_argument model.child.foreign_key false }}, item.Id });
-{{ if model.has_compound_fields }}
-        var ownedEntity = ((IConventionEntityType)builder.OwnedEntityType).Builder;
-{{ end }}{{ end }}{{ for field in model.fields }}{{ if field.composite }}
-{{ if model.child }}{{ domain_type = configuration.domain_types[field.value_object] }}        var {{ field.local_name }}Property = ownedEntity.ComplexProperty(
-            typeof({{ domain_type }}{{ if field.nullable_struct }}?{{ end }}),
-            nameof({{ configuration.entity_type }}.{{ field.name }}),
-{{ if field.nullable_struct }}            complexType: typeof({{ domain_type }}),
-{{ end }}            fromDataAnnotation: true)!;
-        {{ field.local_name }}Property.IsRequired({{ if field.optional }}false{{ else }}true{{ end }}, fromDataAnnotation: true);
-{{ for component in field.storage_components }}        {{ field.local_name }}Property.Metadata.ComplexType.Builder
-            .Property(typeof({{ component.clr_type }}), nameof({{ domain_type }}.{{ component.name }}), fromDataAnnotation: true)!
-            .IsRequired({{ if component.optional }}false{{ else }}true{{ end }}, fromDataAnnotation: true);
-{{ end }}{{ else }}        builder.ComplexProperty(
+        builder.Property(item => item.{{ foreign_key }})
+            .HasConversion(
+                id => id.Value,
+                value => {{ configuration.parent_id_type }}.Create(value).Value)
+            .IsRequired();
+{{ end }}{{ for field in model.fields }}{{ if field.composite }}
+        builder.ComplexProperty(
             item => item.{{ field.name }},
             value =>
             {
@@ -54,7 +55,7 @@ namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.aggreg
 {{ for component in field.storage_components }}                value.Property(component => component.{{ component.name }})
                     .IsRequired({{ if component.optional }}required: false{{ end }});
 {{ end }}            });
-{{ end }}{{ else if field.value_object }}{{ domain_type = configuration.domain_types[field.value_object] }}
+{{ else if field.value_object }}{{ domain_type = configuration.domain_types[field.value_object] }}
         builder.Property(item => item.{{ field.name }})
             .HasConversion<{{ field.type }}>(
                 value => {{ if field.optional }}value == null ? null : {{ end }}value.{{ field.value_member }},

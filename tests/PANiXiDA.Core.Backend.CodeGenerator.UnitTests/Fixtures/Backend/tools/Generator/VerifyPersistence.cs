@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore.Metadata;
 
 using Organization.Product.Module.Domain.Products;
 using Organization.Product.Module.Domain.Products.Entities.ProductVariants;
+using Organization.Product.Module.Domain.Products.Enumerations;
+using Organization.Product.Module.Domain.Products.ValueObjects;
 using Organization.Product.Module.Infrastructure.Persistence.Core;
 using Organization.Product.Module.Infrastructure.Persistence.Features.Products.Read.DbModels;
 using Organization.Product.Module.Infrastructure.Persistence.Features.Products.Read.GetDetails;
@@ -20,7 +22,8 @@ using var read = new ModuleReadDbContext(new DbContextOptionsBuilder<ModuleReadD
     .UseSnakeCaseNamingConvention()
     .Options);
 
-VerifyChildOwnership();
+VerifyChildRelationship();
+VerifyVariantChanges();
 VerifyColumn<Product, ProductReadDbModel>(nameof(ProductReadDbModel.ListPriceAmount), "list_price_amount", nullable: true);
 VerifyColumn<Product, ProductReadDbModel>(nameof(ProductReadDbModel.ListPriceCurrency), "list_price_currency", nullable: true);
 VerifyColumn<ProductVariant, ProductVariantReadDbModel>(nameof(ProductVariantReadDbModel.PriceAmount), "price_amount", nullable: false);
@@ -61,19 +64,42 @@ Check(productSql.Contains("list_price_amount", StringComparison.Ordinal), "The p
 Check(variantSql.Contains("discount_amount", StringComparison.Ordinal), "The child projection should select its component columns.");
 Check(variantSql.Contains("product_id", StringComparison.Ordinal), "The child projection should join through product_id.");
 
-void VerifyChildOwnership()
+void VerifyChildRelationship()
 {
     var writeChild = write.Model.GetEntityTypes().Single(entity => entity.ClrType == typeof(ProductVariant));
     var readChild = read.Model.GetEntityTypes().Single(entity => entity.ClrType == typeof(ProductVariantReadDbModel));
+    var relationship = writeChild.GetForeignKeys().Single();
+    Check(!relationship.IsOwnership && relationship.IsRequired && relationship.DeleteBehavior == DeleteBehavior.Cascade,
+        "Variants should have a required relationship with cascade deletion in the write model.");
+    Check(write.Set<Product>().ToQueryString().Contains("product_variants", StringComparison.Ordinal),
+        "Loading the aggregate should include its variants.");
     foreach (var child in new[] { writeChild, readChild })
     {
         var table = StoreObjectIdentifier.Create(child, StoreObjectType.Table)!.Value;
-        var foreignKey = child.FindOwnership()!.Properties.Single();
+        var foreignKey = child.GetForeignKeys().Single().Properties.Single();
         Check(foreignKey.PropertyInfo is not null && foreignKey.GetColumnName(table) == "product_id",
-            "The ownership foreign key should use the CLR ProductId property and map to product_id.");
+            "The foreign key should use the CLR ProductId property and map to product_id.");
         Check(child.FindPrimaryKey()!.Properties.Select(property => property.GetColumnName(table))
             .SequenceEqual(["product_id", "id"]), "The primary key should contain product_id and id in both models.");
     }
+}
+
+void VerifyVariantChanges()
+{
+    var product = Product.Create(ProductName.Create("Product").Value, ProductKind.Physical, null, null).Value;
+    var price = Money.Create(10m, "USD").Value;
+    var stock = InventoryStock.Create(1).Value;
+    var existingId = product.AddVariant(ProductSku.Create("sku-1").Value, price, stock).Value;
+    var existing = product.Variants.Single();
+    write.Attach(product);
+
+    product.RemoveVariant(existingId);
+    product.AddVariant(ProductSku.Create("sku-2").Value, price, stock);
+    write.Update(product);
+    write.ChangeTracker.DetectChanges();
+
+    Check(write.Entry(existing).State == EntityState.Deleted, "Removing a variant should mark it as deleted.");
+    Check(write.Entry(product.Variants.Single()).State == EntityState.Added, "Adding a variant should mark it as added.");
 }
 
 void VerifyColumn<TWrite, TRead>(string property, string column, bool nullable)

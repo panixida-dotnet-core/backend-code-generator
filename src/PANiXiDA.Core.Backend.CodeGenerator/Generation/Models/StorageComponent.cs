@@ -21,7 +21,6 @@ internal sealed record StorageComponent(ValueComponent Component, string FieldNa
 
     public string ColumnName => GetColumnName(SeparatedName);
     public bool Optional => Component.Type.EndsWith('?');
-    public string ClrType => Component.Type == "string?" ? "string" : Component.Type;
     public string ReadType => OptionalOwner && !Optional ? Component.Type + "?" : Component.Type;
     public bool RequiredString => ReadType == "string";
     public string ReadValue
@@ -33,7 +32,7 @@ internal sealed record StorageComponent(ValueComponent Component, string FieldNa
                 return PropertyName;
             }
 
-            return ClrType == "string" ? PropertyName + "!" : PropertyName + "!.Value";
+            return Component.Type == "string" ? PropertyName + "!" : PropertyName + "!.Value";
         }
     }
 

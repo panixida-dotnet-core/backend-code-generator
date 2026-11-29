@@ -147,7 +147,7 @@ internal static class ResourceModelFactory
 
         return model with
         {
-            ConfigurationTypes = WriteConfigurationTypes.Create(model, parent ?? resource, resource, id),
+            ConfigurationTypes = WriteConfigurationTypes.Create(model, parent ?? resource, resource, id, parentId),
             CreateHandlerTypes = WriteHandlerTypes.Create(model, resource, id, parentId, isUpdate: false),
             UpdateHandlerTypes = WriteHandlerTypes.Create(model, resource, id, parentId, isUpdate: true)
         };

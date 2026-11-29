@@ -146,7 +146,6 @@ public sealed class GenerationTests
         code.ShouldContain(source => source.Contains("productsReadRepository.GetVariantsItemByIdAsync(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("productsReadRepository.GetVariantsPageAsync(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("products/{productid:guid}/variants", StringComparison.Ordinal));
-        code.ShouldContain(source => source.Contains("OwnsMany(item => item.Variants", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("IEntityTypeConfiguration<DomainAggregate>", StringComparison.Ordinal)
             && source.Contains($"using DomainAggregate = {ScratchBackend.Product};", StringComparison.Ordinal));
         var productConfiguration = ReadGenerated("ProductConfiguration.cs");
@@ -160,12 +159,18 @@ public sealed class GenerationTests
         productConfiguration.ShouldNotContain("global::");
         var variantConfiguration = ReadGenerated("ProductVariantConfiguration.cs");
         variantConfiguration.ShouldContain($"using {ScratchBackend.ModuleName}.Domain.Products.ValueObjects;");
-        variantConfiguration.ShouldContain("builder.WithOwner().HasForeignKey(item => item.ProductId);");
+        variantConfiguration.ShouldContain("class ProductVariantRelationshipConfiguration");
+        variantConfiguration.ShouldContain("builder.HasMany(item => item.Variants)");
+        variantConfiguration.ShouldContain(".HasForeignKey(item => item.ProductId)");
+        variantConfiguration.ShouldContain(".AutoInclude();");
+        variantConfiguration.ShouldContain("IEntityTypeConfiguration<ProductVariant>");
         variantConfiguration.ShouldContain("builder.HasKey(item => new { item.ProductId, item.Id });");
         variantConfiguration.ShouldContain("ProductSku.Create(value).Value");
-        variantConfiguration.ShouldContain("ownedEntity.ComplexProperty(");
-        variantConfiguration.ShouldContain("nameof(ProductVariant.Price)");
-        variantConfiguration.ShouldContain("typeof(PriceAdjustment?)");
+        variantConfiguration.ShouldContain("builder.ComplexProperty(");
+        variantConfiguration.ShouldContain("item => item.Price,");
+        variantConfiguration.ShouldContain("item => item.Discount,");
+        variantConfiguration.ShouldNotContain("IConventionEntityType");
+        variantConfiguration.ShouldNotContain("fromDataAnnotation");
         var productReadDbModel = ReadGenerated("ProductReadDbModel.cs");
         productReadDbModel.ShouldContain("public decimal? ListPriceAmount");
         productReadDbModel.ShouldContain("public string? ListPriceCurrency");
@@ -194,6 +199,7 @@ public sealed class GenerationTests
         code.ShouldContain(source => source.Contains(".SetValidator(new ProductVariantListItemReadModelSortingValidator())", StringComparison.Ordinal));
         code.ShouldNotContain(source => source.Contains("RuleForEach(query => query.SortingParameters.Fields)", StringComparison.Ordinal));
         code.ShouldNotContain(source => source.Contains("jsonb", StringComparison.Ordinal));
+        code.ShouldNotContain(source => source.Contains(".HasColumnOrder(0)", StringComparison.Ordinal));
         code.ShouldNotContain(source => source.Contains(".HasColumnName(", StringComparison.Ordinal)
             || source.Contains("[Column(", StringComparison.Ordinal));
         ReadGenerated("ProductVariantDetailsReadModel.cs").ShouldNotContain("ProductId");
@@ -493,8 +499,10 @@ public sealed class GenerationTests
         var configuration = backend.Read(files.Single().Path);
         configuration.ShouldNotContain("using DomainAggregate");
         configuration.ShouldContain($"using {parentDomain};");
-        configuration.ShouldContain("OwnedNavigationBuilder<Warehouse, ProductVariant>");
+        configuration.ShouldContain("IEntityTypeConfiguration<Warehouse>");
+        configuration.ShouldContain("IEntityTypeConfiguration<ProductVariant>");
         configuration.ShouldContain("HasForeignKey(item => item.OwnerId)");
+        configuration.ShouldContain("WarehouseId.Create(value).Value");
         if (hasConflictingType)
         {
             configuration.ShouldContain($"using DomainProductVariantId = {childDomain}.ProductVariantId;");
