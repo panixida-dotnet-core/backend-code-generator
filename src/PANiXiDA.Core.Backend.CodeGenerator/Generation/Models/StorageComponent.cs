@@ -11,9 +11,18 @@ internal sealed record StorageComponent(ValueComponent Component, string FieldNa
     public string ClrType => Component.Type == "string?" ? "string" : Component.Type;
     public string ReadType => OptionalOwner && !Optional ? Component.Type + "?" : Component.Type;
     public bool RequiredString => ReadType == "string";
-    public string ReadValue => !OptionalOwner || Optional
-        ? PropertyName
-        : PropertyName + (ClrType == "string" ? "!" : "!.Value");
+    public string ReadValue
+    {
+        get
+        {
+            if (!OptionalOwner || Optional)
+            {
+                return PropertyName;
+            }
+
+            return ClrType == "string" ? PropertyName + "!" : PropertyName + "!.Value";
+        }
+    }
 
     internal static void Validate(IReadOnlyList<CodeField> fields)
     {
@@ -30,7 +39,9 @@ internal sealed record StorageComponent(ValueComponent Component, string FieldNa
 
             foreach (var component in components)
             {
-                if (!properties.Add(component.PropertyName) || !columns.Add(component.ColumnName))
+                var propertyAdded = properties.Add(component.PropertyName);
+                var columnAdded = columns.Add(component.ColumnName);
+                if (!propertyAdded || !columnAdded)
                 {
                     throw new InvalidOperationException(
                         $"Complex property '{field.Name}.{component.Name}' conflicts with an existing mapping for column '{component.ColumnName}'.");
