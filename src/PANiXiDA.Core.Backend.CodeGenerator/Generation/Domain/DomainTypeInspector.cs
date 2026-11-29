@@ -26,19 +26,15 @@ internal static class DomainTypeInspector
         return aggregate;
     }
 
-    internal static Type GetChildEntity(Type aggregate, string collectionName)
+    internal static Type? FindChildEntity(Type aggregate, string collectionName)
     {
         var collection = aggregate.GetProperty(collectionName, BindingFlags.Instance | BindingFlags.Public);
         var entities = collection is { GetMethod.IsPublic: true }
             ? GetEntityElements(collection.PropertyType)
             : [];
-        if (entities is not [{ IsPublic: true, IsClass: true, IsAbstract: false, IsGenericType: false } entity])
-        {
-            throw new InvalidOperationException(
-                $"'{aggregate.FullName}.{collectionName}' must be a public collection of child entities.");
-        }
-
-        return entity;
+        return entities is [{ IsPublic: true, IsClass: true, IsAbstract: false, IsGenericType: false } entity]
+            ? entity
+            : null;
     }
 
     internal static Type GetId(Type entity, string baseTypeName)

@@ -10,7 +10,11 @@ internal sealed record ResourceTarget(DomainProject Project, string Feature, str
 
     public string Aggregate => $"{Domain}.{Resource}";
 
-    internal (ResourceTarget Target, Type Entity) ForChild(Type aggregate, [NotNull] ChildSettings? child)
+    internal (ResourceTarget Target, Type Entity) ForChild(Type aggregate, [NotNull] ChildSettings? child) =>
+        FindChild(aggregate, child)
+        ?? throw new InvalidOperationException($"'{Aggregate}.{child.Collection}' must be a public collection of child entities.");
+
+    internal (ResourceTarget Target, Type Entity)? FindChild(Type aggregate, [NotNull] ChildSettings? child)
     {
         if (child is null || !DomainProject.IsIdentifier(child.Collection))
         {
@@ -18,8 +22,10 @@ internal sealed record ResourceTarget(DomainProject Project, string Feature, str
                 $"'{Aggregate}' requires a valid collection for each child.");
         }
 
-        var entity = DomainTypeInspector.GetChildEntity(aggregate, child.Collection);
-        return (new ResourceTarget(Project, Resource + child.Collection, entity.Name), entity);
+        var entity = DomainTypeInspector.FindChildEntity(aggregate, child.Collection);
+        return entity is null
+            ? null
+            : (new ResourceTarget(Project, Resource + child.Collection, entity.Name), entity);
     }
 
     internal string DefaultDirectory(string layer) => GetDefaultDirectory(layer, required: true)!;

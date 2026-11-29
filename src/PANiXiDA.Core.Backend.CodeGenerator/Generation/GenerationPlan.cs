@@ -265,7 +265,12 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         foreach (var child in settings.Children ?? [])
         {
             var aggregate = DomainTypeInspector.GetAggregate(_domains[output.Target.Project.ProjectFile].Assembly, output.Target);
-            var (target, entity) = output.Target.ForChild(aggregate, child);
+            if (output.Target.FindChild(aggregate, child) is not { } resolved)
+            {
+                continue;
+            }
+
+            var (target, entity) = resolved;
             if (children.ContainsKey(target)
                 || !HasArtifact(target, output.Job, artifactName, output.Target))
             {
