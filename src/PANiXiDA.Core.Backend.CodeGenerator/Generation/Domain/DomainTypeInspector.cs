@@ -48,6 +48,18 @@ internal static class DomainTypeInspector
         return id;
     }
 
+    internal static string? FindParentForeignKey(Type entity, Type parentId, NullabilityInfoContext nullability)
+    {
+        var candidates = entity.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+            .Where(property => property.PropertyType == parentId
+                && property.GetMethod is { IsPublic: true }
+                && property.GetIndexParameters().Length == 0
+                && nullability.Create(property).ReadState != NullabilityState.Nullable)
+            .ToArray();
+        return candidates.FirstOrDefault(property => property.Name == parentId.Name)?.Name
+            ?? (candidates.Length == 1 ? candidates[0].Name : null);
+    }
+
     internal static bool IsEntity(Type type) => type.GetInterface(EntityInterface) is not null;
 
     internal static Type[] GetEntityElements(Type type) =>

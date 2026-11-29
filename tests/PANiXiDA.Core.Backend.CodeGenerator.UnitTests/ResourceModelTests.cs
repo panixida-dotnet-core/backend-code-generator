@@ -1,3 +1,5 @@
+using System.Reflection;
+
 using PANiXiDA.Core.Backend.CodeGenerator.Configuration;
 using PANiXiDA.Core.Backend.CodeGenerator.Generation.Domain;
 using PANiXiDA.Core.Backend.CodeGenerator.Generation.Models;
@@ -129,7 +131,54 @@ public sealed class ResourceModelTests
         (readModel with { Resource = "Await" }).DetailsVariable.ShouldBe("@await");
     }
 
+    [Fact(DisplayName = "Resolve an unambiguous readable, non-nullable CLR parent key by its type")]
+    public void FindsParentForeignKey()
+    {
+        var nullability = new NullabilityInfoContext();
+
+        DomainTypeInspector.FindParentForeignKey(typeof(ForeignKeyCandidates), typeof(string), nullability)
+            .ShouldBe(nameof(ForeignKeyCandidates.OwnerId));
+        DomainTypeInspector.FindParentForeignKey(typeof(AmbiguousForeignKeys), typeof(string), nullability)
+            .ShouldBeNull();
+        DomainTypeInspector.FindParentForeignKey(typeof(NamedForeignKey), typeof(string), nullability)
+            .ShouldBe(nameof(NamedForeignKey.String));
+    }
+
+    [Theory(DisplayName = "Keep the same snake_case columns for write complex properties and flat read properties")]
+    [InlineData("ListPrice", "Amount", "ListPriceAmount", "list_price_amount")]
+    [InlineData("VAT", "USD", "VAT_USD", "vat_usd")]
+    [InlineData("Tier2", "Amount", "Tier2_Amount", "tier2_amount")]
+    [InlineData("Exchange", "ISOCode", "ExchangeISOCode", "exchange_iso_code")]
+    public void PreservesSnakeCaseColumnBoundaries(string field, string name, string property, string column)
+    {
+        var component = new StorageComponent(new ValueComponent(name, "decimal", "value"), field, false);
+
+        component.PropertyName.ShouldBe(property);
+        component.ColumnName.ShouldBe(column);
+    }
+
     private static ResourceTarget Target(string type) => new(s_project, "Models", type);
 
     private static ResourceSettings Settings(ResourceTarget target) => new(target.Aggregate, "roots", ["Id"], ["Id"], null);
+
+    private sealed class ForeignKeyCandidates
+    {
+        public int Count { get; set; }
+        public string OwnerId { get; set; } = string.Empty;
+        public string? OptionalOwnerId { get; set; }
+        public string PrivateGetter { private get; set; } = string.Empty;
+        public string this[int index] => index.ToString();
+    }
+
+    private sealed class AmbiguousForeignKeys
+    {
+        public string OwnerId { get; set; } = string.Empty;
+        public string OtherId { get; set; } = string.Empty;
+    }
+
+    private sealed class NamedForeignKey
+    {
+        public string String { get; set; } = string.Empty;
+        public string OtherId { get; set; } = string.Empty;
+    }
 }

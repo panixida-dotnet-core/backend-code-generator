@@ -20,6 +20,7 @@ using var read = new ModuleReadDbContext(new DbContextOptionsBuilder<ModuleReadD
     .UseSnakeCaseNamingConvention()
     .Options);
 
+VerifyChildOwnership();
 VerifyColumn<Product, ProductReadDbModel>(nameof(ProductReadDbModel.ListPriceAmount), "list_price_amount", nullable: true);
 VerifyColumn<Product, ProductReadDbModel>(nameof(ProductReadDbModel.ListPriceCurrency), "list_price_currency", nullable: true);
 VerifyColumn<ProductVariant, ProductVariantReadDbModel>(nameof(ProductVariantReadDbModel.PriceAmount), "price_amount", nullable: false);
@@ -58,6 +59,22 @@ var productSql = ProductDetailsReadModelMapper.ProjectTo(query).ToQueryString();
 var variantSql = ProductVariantListItemReadModelMapper.ProjectTo(query).ToQueryString();
 Check(productSql.Contains("list_price_amount", StringComparison.Ordinal), "The product projection should select its component columns.");
 Check(variantSql.Contains("discount_amount", StringComparison.Ordinal), "The child projection should select its component columns.");
+Check(variantSql.Contains("product_id", StringComparison.Ordinal), "The child projection should join through product_id.");
+
+void VerifyChildOwnership()
+{
+    var writeChild = write.Model.GetEntityTypes().Single(entity => entity.ClrType == typeof(ProductVariant));
+    var readChild = read.Model.GetEntityTypes().Single(entity => entity.ClrType == typeof(ProductVariantReadDbModel));
+    foreach (var child in new[] { writeChild, readChild })
+    {
+        var table = StoreObjectIdentifier.Create(child, StoreObjectType.Table)!.Value;
+        var foreignKey = child.FindOwnership()!.Properties.Single();
+        Check(foreignKey.PropertyInfo is not null && foreignKey.GetColumnName(table) == "product_id",
+            "The ownership foreign key should use the CLR ProductId property and map to product_id.");
+        Check(child.FindPrimaryKey()!.Properties.Select(property => property.GetColumnName(table))
+            .SequenceEqual(["product_id", "id"]), "The primary key should contain product_id and id in both models.");
+    }
+}
 
 void VerifyColumn<TWrite, TRead>(string property, string column, bool nullable)
 {

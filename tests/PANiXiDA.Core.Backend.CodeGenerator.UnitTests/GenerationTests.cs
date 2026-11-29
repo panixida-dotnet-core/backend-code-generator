@@ -160,6 +160,8 @@ public sealed class GenerationTests
         productConfiguration.ShouldNotContain("global::");
         var variantConfiguration = ReadGenerated("ProductVariantConfiguration.cs");
         variantConfiguration.ShouldContain($"using {ScratchBackend.ModuleName}.Domain.Products.ValueObjects;");
+        variantConfiguration.ShouldContain("builder.WithOwner().HasForeignKey(item => item.ProductId);");
+        variantConfiguration.ShouldContain("builder.HasKey(item => new { item.ProductId, item.Id });");
         variantConfiguration.ShouldContain("ProductSku.Create(value).Value");
         variantConfiguration.ShouldContain("ownedEntity.ComplexProperty(");
         variantConfiguration.ShouldContain("nameof(ProductVariant.Price)");
@@ -168,6 +170,9 @@ public sealed class GenerationTests
         productReadDbModel.ShouldContain("public decimal? ListPriceAmount");
         productReadDbModel.ShouldContain("public string? ListPriceCurrency");
         var variantReadDbModel = ReadGenerated("ProductVariantReadDbModel.cs");
+        variantReadDbModel.ShouldContain("[PrimaryKey(nameof(ProductId), nameof(Id))]");
+        variantReadDbModel.ShouldContain("[ForeignKey(nameof(ProductId))]");
+        variantReadDbModel.ShouldContain("public Guid ProductId");
         variantReadDbModel.ShouldContain("public decimal PriceAmount");
         variantReadDbModel.ShouldContain("public required string PriceCurrency");
         variantReadDbModel.ShouldContain("public decimal? DiscountAmount");
@@ -189,6 +194,9 @@ public sealed class GenerationTests
         code.ShouldContain(source => source.Contains(".SetValidator(new ProductVariantListItemReadModelSortingValidator())", StringComparison.Ordinal));
         code.ShouldNotContain(source => source.Contains("RuleForEach(query => query.SortingParameters.Fields)", StringComparison.Ordinal));
         code.ShouldNotContain(source => source.Contains("jsonb", StringComparison.Ordinal));
+        code.ShouldNotContain(source => source.Contains(".HasColumnName(", StringComparison.Ordinal)
+            || source.Contains("[Column(", StringComparison.Ordinal));
+        ReadGenerated("ProductVariantDetailsReadModel.cs").ShouldNotContain("ProductId");
         Directory.EnumerateFiles(backend.Root, "*.sbn", SearchOption.AllDirectories).ShouldBeEmpty();
 
         await backend.RunLayerAsync("Infrastructure", backend.Read("tools/Generator/VerifyPersistence.cs"));
@@ -211,6 +219,24 @@ public sealed class GenerationTests
 
         exception.Message.ShouldContain(
             "Optional complex property 'Discount' requires at least one non-nullable component");
+    }
+
+    [Theory(DisplayName = "Require the parent CLR key for built-in child persistence templates")]
+    [InlineData("ChildConfiguration")]
+    [InlineData("ChildReadDbModel")]
+    public async Task RequiresParentForeignKeyForChildPersistence(string artifact)
+    {
+        using var backend = new ScratchBackend();
+        const string child = ScratchBackend.DomainDirectory + "/Products/Entities/ProductVariants/ProductVariant.cs";
+        backend.Write(child, backend.Read(child).Replace(
+            "public ProductId ProductId { get; private set; }", "private ProductId ProductId { get; set; }",
+            StringComparison.Ordinal));
+
+        var exception = await Should.ThrowAsync<InvalidOperationException>(() => backend.RunAsync(ScratchBackend.Job(artifact)));
+
+        exception.Message.ShouldContain("ProductVariant' requires a public non-nullable foreign-key property of type 'ProductId'");
+        Directory.EnumerateFiles(backend.Root, "ProductVariantConfiguration.cs", SearchOption.AllDirectories).ShouldBeEmpty();
+        Directory.EnumerateFiles(backend.Root, "ProductVariantReadDbModel.cs", SearchOption.AllDirectories).ShouldBeEmpty();
     }
 
     [Theory(DisplayName = "Reject conflicting flat names for compound columns")]
@@ -416,7 +442,7 @@ public sealed class GenerationTests
         configuration.ShouldContain("DomainAmount.Create(value).Value");
         configuration.ShouldContain("DomainAmount2.Create(value).Value");
         configuration.ShouldContain("item => item.Price,");
-        configuration.ShouldContain(".HasColumnName(\"price_amount\")");
+        configuration.ShouldContain("value.Property(component => component.Amount)");
         configuration.ShouldContain("using Collision.Threading;");
         configuration.ShouldContain("Counter.Create(value).Value");
         configuration.ShouldNotContain("global::");
@@ -435,6 +461,7 @@ public sealed class GenerationTests
     {
         using var backend = new ScratchBackend();
         const string warehouse = ScratchBackend.DomainDirectory + "/Warehouses/Warehouse.cs";
+        const string childSource = ScratchBackend.DomainDirectory + "/Products/Entities/ProductVariants/ProductVariant.cs";
         const string childDomain = ScratchBackend.ModuleName + ".Domain.Products.Entities.ProductVariants";
         const string parentDomain = ScratchBackend.ModuleName + ".Domain.Warehouses";
         var source = backend.Read(warehouse).Replace(
@@ -442,6 +469,11 @@ public sealed class GenerationTests
             "    public IReadOnlyCollection<ProductVariant> Variants { get; } = [];\n\n    public string Name",
             StringComparison.Ordinal);
         backend.Write(warehouse, $"using {childDomain};\n\n{source}");
+        var variant = backend.Read(childSource).Replace(
+            "    public ProductId ProductId",
+            "    public WarehouseId OwnerId { get; private set; }\n    public ProductId ProductId",
+            StringComparison.Ordinal);
+        backend.Write(childSource, $"using {parentDomain};\n\n{variant}");
         if (hasConflictingType)
         {
             backend.Write(
@@ -462,6 +494,7 @@ public sealed class GenerationTests
         configuration.ShouldNotContain("using DomainAggregate");
         configuration.ShouldContain($"using {parentDomain};");
         configuration.ShouldContain("OwnedNavigationBuilder<Warehouse, ProductVariant>");
+        configuration.ShouldContain("HasForeignKey(item => item.OwnerId)");
         if (hasConflictingType)
         {
             configuration.ShouldContain($"using DomainProductVariantId = {childDomain}.ProductVariantId;");

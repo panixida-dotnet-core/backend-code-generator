@@ -73,7 +73,8 @@ internal static class ResourceModelFactory
 
         var id = DomainTypeInspector.GetId(entity, DomainTypeInspector.EntityType);
         var nullability = new NullabilityInfoContext();
-        var fields = CodeFieldFactory.GetFields(entity, nullability);
+        var foreignKey = DomainTypeInspector.FindParentForeignKey(entity, parentId, nullability);
+        var fields = CodeFieldFactory.GetFields(entity, nullability, excludeProperty: foreignKey);
         if (fields.Any(field => field.Name == "ParentId"))
         {
             throw new InvalidOperationException(
@@ -96,6 +97,7 @@ internal static class ResourceModelFactory
             parent.Feature,
             parent.Resource,
             parentId.Name,
+            foreignKey,
             routeId,
             settings.Collection,
             entity.Name,

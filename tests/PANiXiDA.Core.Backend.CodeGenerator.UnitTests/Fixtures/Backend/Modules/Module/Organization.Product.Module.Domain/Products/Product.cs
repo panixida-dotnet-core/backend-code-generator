@@ -52,7 +52,7 @@ public sealed class Product : AggregateRoot<ProductId>
 
     public Result<ProductVariantId> AddVariant(ProductSku sku, Money price, InventoryStock stock)
     {
-        var variantResult = ProductVariant.Create(sku: sku, price: price, stock: stock);
+        var variantResult = ProductVariant.Create(productId: Id, sku: sku, price: price, stock: stock);
         if (variantResult.IsFailure)
         {
             return Result.Failure<ProductVariantId>(variantResult.Errors);

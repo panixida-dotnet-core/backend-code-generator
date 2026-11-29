@@ -382,7 +382,15 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             : artifact.SourcePath;
         if (templatePath == artifact.SourcePath && s_storageArtifacts.Contains(artifact.Name))
         {
-            StorageComponent.Validate(model!.Fields);
+            if (artifact.Name is "ChildConfiguration" or "ChildReadDbModel"
+                && model!.Child is { ForeignKey: null } child)
+            {
+                throw new InvalidOperationException(
+                    $"'{model.Domain}.{child.Entity}' requires a public non-nullable foreign-key property of type '{child.ParentId}'. "
+                    + $"If several properties match, name the parent key property '{child.ParentId}'.");
+            }
+
+            StorageComponent.Validate(model!.Fields, model.Child?.ForeignKey);
         }
 
         var partials = new PartialTemplateLoader(repository, job.Templates);

@@ -1,4 +1,4 @@
-{{ if model.has_compound_fields || model.child }}using System.ComponentModel.DataAnnotations.Schema;
+{{ if model.child }}using System.ComponentModel.DataAnnotations.Schema;
 
 {{ end }}{{ if model.child }}using Microsoft.EntityFrameworkCore;
 
@@ -6,22 +6,20 @@
 
 {{ if model.child }}[Owned]
 [Table("{{ model.child.table }}")]
-[PrimaryKey(nameof(ParentId), nameof(Id))]
+[PrimaryKey(nameof({{ csharp_argument model.child.foreign_key false }}), nameof(Id))]
 public sealed class {{ model.resource }}ReadDbModel
 {{ else }}public sealed partial class {{ model.resource }}ReadDbModel : AuditableReadDbModel<Guid>
 {{ end }}{
-{{ if model.child }}    public Guid ParentId { get; set; }
+{{ if model.child }}    public Guid {{ csharp_argument model.child.foreign_key false }} { get; set; }
 
     public Guid Id { get; set; }
 
-    [ForeignKey(nameof(ParentId))]
+    [ForeignKey(nameof({{ csharp_argument model.child.foreign_key false }}))]
     public {{ model.child.parent_resource }}ReadDbModel? Parent { get; set; }
 {{ if model.fields.size > 0 }}
 {{ end }}{{ end }}{{ first_property = true
    previous_compound = false }}{{ for field in model.fields }}{{ if !first_property && (field.composite || previous_compound) }}
-{{ end }}{{ if field.composite }}{{ for component in field.storage_components }}{{ if !for.first }}
-{{ end }}    [Column("{{ component.column_name }}")]
-    public {{ if component.required_string }}required {{ end }}{{ component.read_type }} {{ component.property_name }} { get; set; }
+{{ end }}{{ if field.composite }}{{ for component in field.storage_components }}    public {{ if component.required_string }}required {{ end }}{{ component.read_type }} {{ component.property_name }} { get; set; }
 {{ end }}{{ else }}    public {{ if field.required_string }}required {{ end }}{{ field.type }} {{ field.name }} { get; set; }
 {{ end }}{{ first_property = false
    previous_compound = field.composite }}{{ end }}}

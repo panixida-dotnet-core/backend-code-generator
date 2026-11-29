@@ -1,12 +1,24 @@
-using Humanizer;
+using System.Text.RegularExpressions;
 
 namespace PANiXiDA.Core.Backend.CodeGenerator.Generation.Models;
 
 internal sealed record StorageComponent(ValueComponent Component, string FieldName, bool OptionalOwner)
 {
+    private static readonly Regex s_snakeCaseBoundaries = new(
+        @"(?<=\p{Ll})(?=[\p{Lu}\p{Lt}])|(?<=[\p{Lu}\p{Lt}])(?=[\p{Lu}\p{Lt}]\p{Ll})",
+        RegexOptions.CultureInvariant);
+
     public string Name => Component.Name;
-    public string PropertyName => FieldName + Name;
-    public string ColumnName => $"{FieldName}_{Name}".Underscore();
+    public string PropertyName
+    {
+        get
+        {
+            var joined = FieldName + Name;
+            return GetColumnName(joined) == ColumnName ? joined : SeparatedName;
+        }
+    }
+
+    public string ColumnName => GetColumnName(SeparatedName);
     public bool Optional => Component.Type.EndsWith('?');
     public string ClrType => Component.Type == "string?" ? "string" : Component.Type;
     public string ReadType => OptionalOwner && !Optional ? Component.Type + "?" : Component.Type;
@@ -24,10 +36,17 @@ internal sealed record StorageComponent(ValueComponent Component, string FieldNa
         }
     }
 
-    internal static void Validate(IReadOnlyList<CodeField> fields)
+    private string SeparatedName => $"{FieldName}_{Name}";
+
+    internal static void Validate(IReadOnlyList<CodeField> fields, string? foreignKey)
     {
         var properties = fields.Where(field => !field.Composite).Select(field => field.Name).ToHashSet(StringComparer.Ordinal);
-        var columns = properties.Select(name => name.Underscore()).ToHashSet(StringComparer.Ordinal);
+        if (foreignKey is not null)
+        {
+            properties.Add(foreignKey);
+        }
+
+        var columns = properties.Select(GetColumnName).ToHashSet(StringComparer.Ordinal);
         foreach (var field in fields.Where(field => field.Composite))
         {
             var components = field.StorageComponents;
@@ -49,4 +68,6 @@ internal sealed record StorageComponent(ValueComponent Component, string FieldNa
             }
         }
     }
+
+    private static string GetColumnName(string name) => s_snakeCaseBoundaries.Replace(name, "_").ToLowerInvariant();
 }

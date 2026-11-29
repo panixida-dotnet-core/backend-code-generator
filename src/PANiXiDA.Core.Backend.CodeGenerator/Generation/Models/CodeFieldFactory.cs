@@ -24,9 +24,10 @@ internal static class CodeFieldFactory
         [typeof(DateTimeOffset)] = nameof(DateTimeOffset)
     };
 
-    internal static CodeField[] GetFields(Type entity, NullabilityInfoContext nullability) =>
+    internal static CodeField[] GetFields(Type entity, NullabilityInfoContext nullability, string? excludeProperty = null) =>
         [.. entity.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
             .Where(property => property.Name != DomainTypeInspector.IdPropertyName
+                && property.Name != excludeProperty
                 && property.GetMethod is { IsPublic: true }
                 && property.GetIndexParameters().Length == 0
                 && property.SetMethod is not null

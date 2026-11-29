@@ -5,6 +5,7 @@ internal sealed record ChildModel(
     string ParentFeature,
     string ParentResource,
     string ParentId,
+    string? ForeignKey,
     string RouteId,
     string Collection,
     string Entity,
