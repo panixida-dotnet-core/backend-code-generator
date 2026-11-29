@@ -138,9 +138,11 @@ internal static class ResourceModelFactory
         }
 
         var navigation = parentResource;
-        for (var suffix = 1; takenNames.Contains(navigation); suffix++)
+        var suffix = 1;
+        while (takenNames.Contains(navigation))
         {
             navigation = $"Parent{parentResource}{suffix}";
+            suffix++;
         }
 
         return navigation;
