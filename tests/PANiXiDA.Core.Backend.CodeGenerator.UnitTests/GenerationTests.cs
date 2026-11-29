@@ -119,8 +119,6 @@ public sealed class GenerationTests
             "IReadModelMapper<Guid, ProductReadDbModel, ProductVariantDetailsReadModel>", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("public sealed record ProductVariantListItemReadModel : IReadModel", StringComparison.Ordinal)
             && source.Contains("public Guid Id { get; init; }", StringComparison.Ordinal));
-        code.ShouldContain(source => source.Contains("ProductVariantReadDbModel : ReadDbModel<Guid>", StringComparison.Ordinal)
-            && source.Contains("public List<ProductVariantReadDbModel> Variants", StringComparison.Ordinal));
         files.ShouldContain(file => file.Path.EndsWith(
             Path.Combine("Products", "Common", "Filters", "ProductsFilter.cs"), StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("public sealed record ProductsFilter(string? Search = null) : IFilter;", StringComparison.Ordinal));
@@ -177,9 +175,18 @@ public sealed class GenerationTests
         variantConfiguration.ShouldNotContain("IConventionEntityType");
         variantConfiguration.ShouldNotContain("fromDataAnnotation");
         var productReadDbModel = ReadGenerated("ProductReadDbModel.cs");
+        productReadDbModel.ShouldContain("public sealed class ProductReadDbModel : AuditableReadDbModel<Guid>");
+        productReadDbModel.ShouldContain("public string Name { get; set; } = string.Empty;");
+        productReadDbModel.ShouldContain("public string Kind { get; set; } = string.Empty;");
+        productReadDbModel.ShouldContain("public string? Description { get; set; }");
         productReadDbModel.ShouldContain("public decimal? ListPriceAmount");
-        productReadDbModel.ShouldContain("public string? ListPriceCurrency");
+        productReadDbModel.ShouldContain("public string? ListPriceCurrency { get; set; }");
+        productReadDbModel.ShouldContain("public ICollection<ProductVariantReadDbModel> Variants { get; set; } = [];");
+        productReadDbModel.ShouldNotContain("required ");
         var variantReadDbModel = ReadGenerated("ProductVariantReadDbModel.cs");
+        variantReadDbModel.ShouldContain("public sealed class ProductVariantReadDbModel : ReadDbModel<Guid>");
+        variantReadDbModel.ShouldNotContain("class ProductReadDbModel");
+        variantReadDbModel.ShouldNotContain("required ");
         variantReadDbModel.ShouldNotContain("[Owned]");
         variantReadDbModel.ShouldNotContain("[PrimaryKey(");
         variantReadDbModel.ShouldNotContain("[ForeignKey(");
@@ -189,9 +196,10 @@ public sealed class GenerationTests
         variantReadDbModel.ShouldContain("public Guid ProductId");
         variantReadDbModel.ShouldContain("public ProductReadDbModel? Product");
         variantReadDbModel.ShouldContain("public decimal PriceAmount");
-        variantReadDbModel.ShouldContain("public required string PriceCurrency");
+        variantReadDbModel.ShouldContain("public string Sku { get; set; } = string.Empty;");
+        variantReadDbModel.ShouldContain("public string PriceCurrency { get; set; } = string.Empty;");
         variantReadDbModel.ShouldContain("public decimal? DiscountAmount");
-        variantReadDbModel.ShouldContain("public string? DiscountCurrency");
+        variantReadDbModel.ShouldContain("public string? DiscountCurrency { get; set; }");
         variantConfiguration.ShouldNotContain("global::");
         code.ShouldContain(source => source.Contains(".RequireAuthorization();", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("DeleteProductMapper.ToCommand(id: id)", StringComparison.Ordinal));

@@ -139,6 +139,8 @@ The aggregate owns the read repository. `IReadRepository` declares the aggregate
 
 Child read use cases, projections, and mappers live under the aggregate feature. `ChildReadDbModel` derives from `ReadDbModel<Guid>` and exposes a reference navigation to the aggregate read model, such as `Product`. EF uses the inherited `Id` as the primary key and pairs `Product` with `ProductId` by convention. The generator adds `[ForeignKey]` when the CLR foreign key does not match the navigation convention. Child list methods use the aggregate query, read-model mapper, and sorting to paginate in the database. When regenerating child reads from an older scaffold, remove the former read files from the separate child feature folders and update any references to the former `Parent` navigation.
 
+The aggregate's `ReadDbModel` declares child collections as `ICollection<T>`. It includes child models from the current generation run and configured child model files that already exist. When adding or removing a child collection, regenerate or edit the aggregate read model as well. If an older child model declares the collection in a partial aggregate class, update both generated files together. Non-nullable strings in read database models are initialized with `string.Empty`.
+
 When a child `resource` produces a different table name than the domain entity, the generator includes a read configuration that maps to the write table. For example, the `CatalogVariant` resource for the `ProductVariant` entity maps to `product_variants`. Apply the generated configuration in the module's read context after the base registrations. Import the namespace containing the generated read model.
 
 ```csharp

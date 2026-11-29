@@ -5,7 +5,7 @@
 {{ end }}namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_feature }}.Read.DbModels;
 
 {{ if model.child }}public sealed class {{ model.resource }}ReadDbModel : ReadDbModel<Guid>
-{{ else }}public sealed partial class {{ model.resource }}ReadDbModel : AuditableReadDbModel<Guid>
+{{ else }}public sealed class {{ model.resource }}ReadDbModel : AuditableReadDbModel<Guid>
 {{ end }}{
 {{ if model.child }}{{ foreign_key = csharp_argument model.child.foreign_key false }}    public Guid {{ foreign_key }} { get; set; }
 
@@ -14,16 +14,13 @@
 {{ if model.fields.size > 0 }}
 {{ end }}{{ end }}{{ first_property = true
    previous_compound = false }}{{ for field in model.fields }}{{ if !first_property && (field.composite || previous_compound) }}
-{{ end }}{{ if field.composite }}{{ for component in field.storage_components }}    public {{ if component.required_string }}required {{ end }}{{ component.read_type }} {{ component.property_name }} { get; set; }
-{{ end }}{{ else }}    public {{ if field.required_string }}required {{ end }}{{ field.type }} {{ field.name }} { get; set; }
+{{ end }}{{ if field.composite }}{{ for component in field.storage_components }}    public {{ component.read_type }} {{ component.property_name }} { get; set; }{{ if component.required_string }} = string.Empty;{{ end }}
+{{ end }}{{ else }}    public {{ field.type }} {{ field.name }} { get; set; }{{ if field.required_string }} = string.Empty;{{ end }}
 {{ end }}{{ first_property = false
-   previous_compound = field.composite }}{{ end }}}
-{{ if model.child }}
-public sealed partial class {{ model.child.parent_resource }}ReadDbModel
-{
-    public List<{{ model.resource }}ReadDbModel> {{ model.child.collection }} { get; set; } = [];
-}
-{{ if model.child.requires_read_table_mapping }}
+   previous_compound = field.composite }}{{ end }}{{ if model.child_read_db_models.size > 0 }}{{ if model.fields.size > 0 }}
+{{ end }}{{ for child in model.child_read_db_models }}    public ICollection<{{ child.resource }}ReadDbModel> {{ csharp_argument child.child.collection false }} { get; set; } = [];
+{{ end }}{{ end }}}
+{{ if model.child && model.child.requires_read_table_mapping }}
 internal static class {{ model.resource }}ReadDbModelConfiguration
 {
     internal static void Configure(ModelBuilder modelBuilder)
@@ -33,4 +30,4 @@ internal static class {{ model.resource }}ReadDbModelConfiguration
     }
 }
 
-{{ end }}{{ end }}
+{{ end }}

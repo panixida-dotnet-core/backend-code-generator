@@ -92,10 +92,12 @@ public sealed class ReadRepositoryTests
         children.Add(alternate);
 
         var files = await backend.RunAsync(job);
-        var contracts = ScratchBackend.Job("IReadRepository");
+        var contracts = ScratchBackend.Job("IReadRepository", "ReadDbModel");
         contracts["overwriteExisting"] = true;
         contracts["models"]![0]!["children"] = children.DeepClone();
-        var contract = (await backend.RunAsync(contracts)).Single();
+        var updated = await backend.RunAsync(contracts);
+        var contract = updated.Single(file => Path.GetFileName(file.Path) == "IProductsReadRepository.cs");
+        var readDbModel = updated.Single(file => Path.GetFileName(file.Path) == "ProductReadDbModel.cs");
 
         var repositories = files.Where(file => Path.GetFileName(file.Path).Contains("ReadRepository.", StringComparison.Ordinal))
             .ToArray();
@@ -105,6 +107,9 @@ public sealed class ReadRepositoryTests
             source.Contains("GetAlternateVariantsItemByIdAsync(", StringComparison.Ordinal)
             && source.Contains("GetAlternateVariantsPageAsync(", StringComparison.Ordinal));
         backend.Read(contract.Path).ShouldContain("GetAlternateVariantsPageAsync(");
+        var source = backend.Read(readDbModel.Path);
+        source.ShouldContain("ICollection<ProductVariantReadDbModel> Variants");
+        source.ShouldContain("ICollection<AlternateProductVariantReadDbModel> AlternateVariants");
         await backend.BuildLayerAsync("Infrastructure");
     }
 
@@ -112,16 +117,18 @@ public sealed class ReadRepositoryTests
     public async Task UsesReadModelsThatRemainInTheRepository()
     {
         using var backend = new ScratchBackend();
-        await backend.RunAsync(ScratchBackend.Job("DetailsReadModel", "ListItemReadModel"));
-        var delete = ScratchBackend.Job("ListItemReadModel");
+        await backend.RunAsync(ScratchBackend.Job("DetailsReadModel", "ListItemReadModel", "ChildReadDbModel"));
+        var delete = ScratchBackend.Job("ListItemReadModel", "ChildReadDbModel");
         delete["deleteGenerated"] = true;
 
-        var files = await backend.RunAsync(ScratchBackend.Job("IReadRepository"), delete);
+        var files = await backend.RunAsync(ScratchBackend.Job("IReadRepository", "ReadDbModel"), delete);
 
-        var readRepository = files.Single(file => file.Action == GeneratedFileAction.Created);
+        var readRepository = files.Single(file => Path.GetFileName(file.Path) == "IProductsReadRepository.cs");
         var source = backend.Read(readRepository.Path);
         source.ShouldContain("GetByIdAsync(");
         source.ShouldNotContain("GetPagedListAsync(");
+        var readDbModel = files.Single(file => Path.GetFileName(file.Path) == "ProductReadDbModel.cs");
+        backend.Read(readDbModel.Path).ShouldNotContain("Variants");
         await backend.BuildLayerAsync("Application");
     }
 

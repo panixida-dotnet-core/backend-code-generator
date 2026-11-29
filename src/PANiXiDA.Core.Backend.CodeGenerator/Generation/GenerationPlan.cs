@@ -22,12 +22,14 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
     private const string EndpointsArtifactName = "Endpoints";
     private const string ChildEndpointsArtifactName = ChildArtifactPrefix + EndpointsArtifactName;
     private const string ChildReadRepositoryName = "ChildReadRepository";
+    private const string ReadDbModelArtifactName = "ReadDbModel";
+    private const string ChildReadDbModelName = ChildArtifactPrefix + ReadDbModelArtifactName;
     private const string ConfigurationArtifactName = "Configuration";
     private const string ChildConfigurationName = ChildArtifactPrefix + ConfigurationArtifactName;
 
     private static readonly HashSet<string> s_storageArtifacts =
     [
-        ConfigurationArtifactName, ChildConfigurationName, "ReadDbModel", "ChildReadDbModel",
+        ConfigurationArtifactName, ChildConfigurationName, ReadDbModelArtifactName, ChildReadDbModelName,
         "DetailsReadModelMapper", "ChildDetailsReadModelMapper", "ListItemReadModelMapper", "ChildListItemReadModelMapper"
     ];
 
@@ -242,6 +244,11 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             HasFilterValidator = name == "GetListQueryValidator" && HasArtifact(output, "FilterValidator"),
             ChildReadContracts = name == "IReadRepository"
                 ? [.. GetChildArtifacts(output, ChildReadRepositoryName).Select(child => GetTemplateModel(child)!)]
+                : [],
+            ChildReadDbModels = output.Artifact.Name == ReadDbModelArtifactName
+                ? [.. GetChildArtifacts(output, ChildReadDbModelName)
+                    .Select(child => child.Model!)
+                    .DistinctBy(child => child.Child!.Collection)]
                 : []
         };
     }
@@ -396,7 +403,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             : artifact.SourcePath;
         if (templatePath == artifact.SourcePath && s_storageArtifacts.Contains(artifact.Name))
         {
-            if (artifact.Name is ChildConfigurationName or "ChildReadDbModel")
+            if (artifact.Name is ChildConfigurationName or ChildReadDbModelName)
             {
                 ValidateChildForeignKey(model!);
             }
