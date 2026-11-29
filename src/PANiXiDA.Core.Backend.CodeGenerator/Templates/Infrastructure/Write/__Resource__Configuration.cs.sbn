@@ -12,12 +12,11 @@ namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.aggreg
     : IEntityTypeConfiguration<{{ configuration.entity_type }}>
 {
     public void Configure(EntityTypeBuilder<{{ configuration.entity_type }}> builder)
-    {
-        builder.HasKey(item => new { item.{{ foreign_key }}, item.Id });{{ else }}internal sealed class {{ model.resource }}Configuration : AuditableEntityConfiguration<{{ aggregate_type }}>
+{{ else }}internal sealed class {{ model.resource }}Configuration : AuditableEntityConfiguration<{{ aggregate_type }}>
 {
     protected override void ConfigureEntity(EntityTypeBuilder<{{ aggregate_type }}> builder)
-    {
-        builder.HasKey(item => item.Id);{{ end }}
+{{ end }}    {
+        builder.HasKey(item => item.Id);
 
         builder.Property(item => item.Id)
             .HasConversion(

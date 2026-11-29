@@ -71,6 +71,8 @@ void VerifyChildRelationship()
     var relationship = writeChild.GetForeignKeys().Single();
     Check(!relationship.IsOwnership && relationship.IsRequired && relationship.DeleteBehavior == DeleteBehavior.Cascade,
         "Variants should have a required relationship with cascade deletion in the write model.");
+    Check(writeChild.GetIndexes().Any(index => index.Properties.SequenceEqual(relationship.Properties)),
+        "The write model should index the foreign key.");
     Check(write.Set<Product>().ToQueryString().Contains("product_variants", StringComparison.Ordinal),
         "Loading the aggregate should include its variants.");
     foreach (var child in new[] { writeChild, readChild })
@@ -80,7 +82,7 @@ void VerifyChildRelationship()
         Check(foreignKey.PropertyInfo is not null && foreignKey.GetColumnName(table) == "product_id",
             "The foreign key should use the CLR ProductId property and map to product_id.");
         Check(child.FindPrimaryKey()!.Properties.Select(property => property.GetColumnName(table))
-            .SequenceEqual(["product_id", "id"]), "The primary key should contain product_id and id in both models.");
+            .SequenceEqual(["id"]), "Id should be the only primary key column in both models.");
     }
 }
 

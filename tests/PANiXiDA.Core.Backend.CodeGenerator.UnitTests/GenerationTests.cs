@@ -169,7 +169,7 @@ public sealed class GenerationTests
         variantConfiguration.ShouldNotContain("HasMany(");
         variantConfiguration.ShouldNotContain("AutoInclude(");
         variantConfiguration.ShouldNotContain("using DomainAggregate");
-        variantConfiguration.ShouldContain("builder.HasKey(item => new { item.ProductId, item.Id });");
+        variantConfiguration.ShouldContain("builder.HasKey(item => item.Id);");
         variantConfiguration.ShouldContain("ProductSku.Create(value).Value");
         variantConfiguration.ShouldContain("builder.ComplexProperty(");
         variantConfiguration.ShouldContain("item => item.Price,");
@@ -180,7 +180,7 @@ public sealed class GenerationTests
         productReadDbModel.ShouldContain("public decimal? ListPriceAmount");
         productReadDbModel.ShouldContain("public string? ListPriceCurrency");
         var variantReadDbModel = ReadGenerated("ProductVariantReadDbModel.cs");
-        variantReadDbModel.ShouldContain("[PrimaryKey(nameof(ProductId), nameof(Id))]");
+        variantReadDbModel.ShouldContain("[PrimaryKey(nameof(Id))]");
         variantReadDbModel.ShouldContain("[ForeignKey(nameof(ProductId))]");
         variantReadDbModel.ShouldContain("public Guid ProductId");
         variantReadDbModel.ShouldContain("public decimal PriceAmount");

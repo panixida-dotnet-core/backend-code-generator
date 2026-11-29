@@ -6,7 +6,7 @@
 
 {{ if model.child }}[Owned]
 [Table("{{ model.child.table }}")]
-[PrimaryKey(nameof({{ csharp_argument model.child.foreign_key false }}), nameof(Id))]
+[PrimaryKey(nameof(Id))]
 public sealed class {{ model.resource }}ReadDbModel
 {{ else }}public sealed partial class {{ model.resource }}ReadDbModel : AuditableReadDbModel<Guid>
 {{ end }}{
