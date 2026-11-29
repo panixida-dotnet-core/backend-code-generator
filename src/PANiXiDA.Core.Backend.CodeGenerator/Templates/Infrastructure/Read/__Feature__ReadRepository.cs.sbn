@@ -55,17 +55,13 @@ public sealed class {{ model.feature }}ReadRepository({{ model.module_name }}Rea
         IQueryable<{{ model.resource }}ReadDbModel> query,
         {{ model.feature }}Filter filter)
     {
-        if (string.IsNullOrWhiteSpace(filter.Search))
+        if (!string.IsNullOrWhiteSpace(filter.Search))
         {
-            return query;
+            query = query.Where(item =>
+{{ indent = "                "
+   include "SearchPredicate.sbn" }});
         }
 
-        var search = filter.Search;
-        var containsPatternCharacters = search.Contains('%') || search.Contains('_') || search.Contains('\\');
-        var literal = search.Trim().ToLowerInvariant();
-
-        return query.Where(item =>
-{{ indent = "            "
-   include "SearchPredicate.sbn" }});
+        return query;
     }
 {{ end }}}

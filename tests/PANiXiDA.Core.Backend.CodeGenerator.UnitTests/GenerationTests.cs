@@ -187,6 +187,16 @@ public sealed class GenerationTests
         code.ShouldContain(source => source.Contains("query = ApplyFilter(query, filter);", StringComparison.Ordinal)
             && source.Contains("matchExpression: item.Sku", StringComparison.Ordinal)
             && !source.Contains("Variants = parent.Variants", StringComparison.Ordinal));
+        var productsRepository = ReadGenerated("ProductsReadRepository.cs");
+        productsRepository.ShouldContain("|| EF.Functions.ILike(");
+        foreach (var repository in new[] { productsRepository, variantRepository })
+        {
+            repository.ShouldContain("if (!string.IsNullOrWhiteSpace(filter.Search))");
+            repository.ShouldContain("query = query.Where(item =>");
+            repository.ShouldContain("pattern: $\"%{filter.Search.Trim()}%\"");
+            repository.ShouldNotContain("containsPatternCharacters");
+        }
+
         code.ShouldContain(source => source.Contains("products/{productid:guid}/variants", StringComparison.Ordinal));
         var productConfiguration = ReadGenerated("ProductConfiguration.cs");
         productConfiguration.ShouldContain("AuditableEntityConfiguration<DomainAggregate>");
