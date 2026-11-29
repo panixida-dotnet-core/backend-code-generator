@@ -39,6 +39,7 @@ internal sealed class FieldSamples
     public NullableStringPair? NullablePair { get; init; }
 
     public NullableQuantity? NullableQuantity { get; init; }
+    public RequiredQuantity? OptionalQuantity { get; init; }
 
     public CompoundStruct? CompoundStruct { get; init; }
 
@@ -66,6 +67,7 @@ internal sealed class FieldSamples
 
     public static void WrongCompoundNullability(CompoundStruct compoundStruct) => _ = compoundStruct;
     public static void BindOptionalLabel(NonIntegerLength? optionalLabel) => _ = optionalLabel;
+    public static void BindOptionalQuantity(RequiredQuantity? optionalQuantity) => _ = optionalQuantity;
     public static void BindOptionalPair(StringPair? optionalPair) => _ = optionalPair;
     public static void BindNullablePair(NullableStringPair? nullablePair) => _ = nullablePair;
     public static void BindOptionalCompound(CompoundStruct? compoundStruct) => _ = compoundStruct;
@@ -133,6 +135,11 @@ public readonly record struct NullableQuantity(int Value)
 {
     public static Result<NullableQuantity?> Create(int? value) =>
         Result.Success<NullableQuantity?>(value.HasValue ? new NullableQuantity(value.Value) : null);
+}
+
+public readonly record struct RequiredQuantity(int Value)
+{
+    public static Result<RequiredQuantity> Create(int value) => Result.Success(new RequiredQuantity(value));
 }
 
 public readonly record struct CompoundStruct(int? Count, string? Text)

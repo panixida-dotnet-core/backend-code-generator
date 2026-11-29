@@ -85,9 +85,16 @@ internal static class DomainTypeInspector
                 $"'{aggregate.FullName}' requires exactly one public '{name}' method with the expected Result type.");
     }
 
-    internal static MethodInfo? FindFactory(Type type, Type[] argumentTypes, bool allowNullableResult)
+    internal static MethodInfo? FindFactory(
+        Type type, Type[] argumentTypes, bool allowNullableResult, Type[]? fallbackArgumentTypes = null)
     {
-        var factory = type.GetMethod(CreateMethodName, BindingFlags.Public | BindingFlags.Static, argumentTypes);
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.Static;
+        var factory = type.GetMethod(CreateMethodName, flags, argumentTypes);
+        if (factory is null && fallbackArgumentTypes is not null)
+        {
+            factory = type.GetMethod(CreateMethodName, flags, fallbackArgumentTypes);
+        }
+
         return factory is not null && MatchesResult(factory.ReturnType, type, allowNullableResult) ? factory : null;
     }
 

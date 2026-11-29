@@ -245,23 +245,33 @@ public sealed class GenerationTests
             backend.Read(files.Single(file => Path.GetFileName(file.Path) == name).Path);
     }
 
-    [Fact(DisplayName = "Use inferred EF conversions and preserve null for optional scalar value objects")]
-    public async Task ConvertsNullableValueObjects()
+    [Theory(DisplayName = "Use the scalar factory when available and preserve null in EF conversions")]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ConvertsNullableValueObjects(bool hasScalarFactory, bool hasNullableFactory)
     {
         using var backend = new ScratchBackend();
         const string child = ScratchBackend.DomainDirectory + "/Products/Entities/ProductVariants/ProductVariant.cs";
         backend.Write(child, backend.Read(child).Replace("    public InventoryStock Stock",
             "    public StockLimit? Limit { get; private set; }\n    public InventoryStock Stock", StringComparison.Ordinal));
+        var scalarFactory = hasScalarFactory
+            ? "public static Result<StockLimit> Create(int value) => Result.Success(new StockLimit(value + 1));"
+            : string.Empty;
+        var nullableFactory = hasNullableFactory
+            ? """
+              public static Result<StockLimit?> Create(int? value) =>
+                  Result.Success<StockLimit?>(value.HasValue ? new StockLimit(value.Value) : null);
+              """
+            : string.Empty;
         backend.Write(ScratchBackend.DomainDirectory + "/Products/ValueObjects/StockLimit.cs",
-            """
+            $$"""
             namespace Organization.Product.Module.Domain.Products.ValueObjects;
 
             public readonly record struct StockLimit(int Value)
             {
-                public static Result<StockLimit?> Create(int? value) =>
-                    Result.Success<StockLimit?>(value.HasValue ? new StockLimit(value.Value) : null);
-
-                public static Result<StockLimit> Create(int value) => Result.Success(new StockLimit(value + 1));
+                {{scalarFactory}}
+                {{nullableFactory}}
             }
             """);
 
@@ -270,9 +280,10 @@ public sealed class GenerationTests
         var variantConfiguration = files.Single(file => Path.GetFileName(file.Path) == "ProductVariantConfiguration.cs");
         var source = backend.Read(variantConfiguration.Path);
         source.ShouldContain("limit => limit!.Value.Value,");
+        source.ShouldContain("value => StockLimit.Create(value).Value)");
         source.ShouldNotContain(".HasConversion<");
         await backend.RunLayerAsync("Infrastructure",
-            """
+            $$"""
             using Microsoft.EntityFrameworkCore;
 
             using Organization.Product.Module.Domain.Products;
@@ -284,17 +295,19 @@ public sealed class GenerationTests
                 .UseNpgsql("Host=localhost;Database=code_generator_fixture")
                 .Options, []);
 
-            Verify(typeof(Product), nameof(Product.Description), ProductDescription.Create("description").Value!, "description");
-            Verify(typeof(ProductVariant), nameof(ProductVariant.Limit), new StockLimit(17), 17);
+            var description = ProductDescription.Create("description").Value!;
+            Verify(typeof(Product), nameof(Product.Description), description, "description", description);
+            Verify(typeof(ProductVariant), nameof(ProductVariant.Limit), new StockLimit(17), 17,
+                new StockLimit({{(hasScalarFactory ? 18 : 17)}}));
 
-            void Verify(Type entity, string name, object modelValue, object providerValue)
+            void Verify(Type entity, string name, object modelValue, object providerValue, object expectedReadValue)
             {
                 var property = context.Model.FindEntityType(entity)!.FindProperty(name)!;
                 var converter = property.GetTypeMapping().Converter!;
                 if (!property.IsNullable || converter.ProviderClrType != providerValue.GetType()
                     || converter.ConvertToProvider(null) is not null || converter.ConvertFromProvider(null) is not null
                     || !Equals(converter.ConvertToProvider(modelValue), providerValue)
-                    || !Equals(converter.ConvertFromProvider(providerValue), modelValue))
+                    || !Equals(converter.ConvertFromProvider(providerValue), expectedReadValue))
                 {
                     throw new InvalidOperationException($"Unexpected conversion for {entity.Name}.{name}.");
                 }

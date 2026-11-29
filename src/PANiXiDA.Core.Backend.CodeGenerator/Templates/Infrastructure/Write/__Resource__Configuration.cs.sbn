@@ -44,7 +44,7 @@ namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.aggreg
         builder.Property({{ entity_parameter }} => {{ entity_parameter }}.{{ field_name }})
             .HasConversion(
                 {{ field_parameter }} => {{ field_parameter }}{{ if field.optional }}!{{ end }}.{{ field.value_member }},
-                value => {{ domain_type }}.Create({{ if field.optional && field.type != "string?" }}({{ field.type }}){{ end }}value).Value)
+                value => {{ domain_type }}.Create(value).Value)
 {{ if field.has_max_length }}            .HasMaxLength({{ domain_type }}.MaxLength)
 {{ end }}            .IsRequired({{ if field.optional }}required: false{{ end }});
 {{ end }}{{ end }}{{ for relationship in model.child_relationships }}{{ collection = csharp_argument relationship.child.collection false

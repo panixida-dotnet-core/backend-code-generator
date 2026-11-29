@@ -72,6 +72,7 @@ public sealed class FieldModelTests
 
     [Theory(DisplayName = "Require optional value object factories to accept nullable command values")]
     [InlineData(nameof(FieldSamples.BindOptionalLabel), nameof(FieldSamples.OptionalLabel), "a nullable value")]
+    [InlineData(nameof(FieldSamples.BindOptionalQuantity), nameof(FieldSamples.OptionalQuantity), "a nullable value")]
     [InlineData(nameof(FieldSamples.BindOptionalPair), nameof(FieldSamples.OptionalPair), "its nullable components")]
     public void RequiresNullableFactories(string method, string property, string message)
     {

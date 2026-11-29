@@ -145,8 +145,10 @@ internal static class CodeFieldFactory
             return null;
         }
 
-        var factoryInput = optional ? ToNullableType(value.PropertyType) : value.PropertyType;
-        if (DomainTypeInspector.FindFactory(type, [factoryInput], allowNullableResult: optional) is null)
+        var factory = DomainTypeInspector.FindFactory(
+            type, [value.PropertyType], allowNullableResult: optional,
+            fallbackArgumentTypes: optional && value.PropertyType.IsValueType ? [ToNullableType(value.PropertyType)] : null);
+        if (factory is null)
         {
             return null;
         }
@@ -217,8 +219,8 @@ internal static class CodeFieldFactory
         if (field.Components is not { } components)
         {
             var value = GetValueProperty(type)!;
-            var factory = DomainTypeInspector.FindFactory(type, [ToNullableType(value.PropertyType)], allowNullableResult: true)!;
-            if (nullability.Create(factory.GetParameters()[0]).WriteState == NullabilityState.NotNull)
+            var factory = DomainTypeInspector.FindFactory(type, [ToNullableType(value.PropertyType)], allowNullableResult: true);
+            if (factory is null || nullability.Create(factory.GetParameters()[0]).WriteState == NullabilityState.NotNull)
             {
                 throw new InvalidOperationException($"Optional value object '{field.Name}' requires Create accepting a nullable value.");
             }
