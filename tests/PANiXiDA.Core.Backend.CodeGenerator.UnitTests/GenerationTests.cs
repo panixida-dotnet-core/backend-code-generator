@@ -11,7 +11,7 @@ public sealed class GenerationTests
 
         var files = await backend.RunAsync(ScratchBackend.Job());
 
-        files.Count.ShouldBe(87);
+        files.Count.ShouldBe(86);
         files.Select(file => file.Path).Distinct().Count().ShouldBe(files.Count);
         files.ShouldAllBe(file => file.Action == GeneratedFileAction.Created);
         var code = files.Select(file => backend.Read(file.Path)).ToArray();
@@ -384,7 +384,7 @@ public sealed class GenerationTests
             StringComparison.Ordinal));
         var job = ScratchBackend.Job(
             "Configuration", "ChildConfiguration", "ReadDbModel", "ChildReadDbModel", "IReadRepository", "ReadRepository",
-            "ChildReadRepository", "ChildDetailsReadModel", "ChildDetailsReadModelMapper");
+            "ChildDetailsReadModel", "ChildDetailsReadModelMapper");
 
         var files = await backend.RunAsync(job);
 
@@ -401,7 +401,7 @@ public sealed class GenerationTests
             }
             """.ReplaceLineEndings("\n"));
         source.ShouldNotContain("ReadDbModelConfiguration");
-        var repository = files.Single(file => Path.GetFileName(file.Path) == "ProductsReadRepository.ProductVariants.cs");
+        var repository = files.Single(file => Path.GetFileName(file.Path) == "ProductsReadRepository.cs");
         backend.Read(repository.Path).ShouldContain(".Where(item => item.OwnerId == parentId && item.Id == id)");
         await backend.RunLayerAsync("Infrastructure", backend.Read("tools/Generator/VerifyChildReadMapping.cs"));
     }
@@ -529,7 +529,7 @@ public sealed class GenerationTests
     [Theory(DisplayName = "Require the parent CLR key for built-in child persistence templates")]
     [InlineData("ChildConfiguration")]
     [InlineData("ChildReadDbModel")]
-    [InlineData("ChildReadRepository")]
+    [InlineData("ReadRepository")]
     public async Task RequiresParentForeignKeyForChildPersistence(string artifact)
     {
         using var backend = new ScratchBackend();
@@ -538,7 +538,7 @@ public sealed class GenerationTests
             "public ProductId ProductId { get; private set; }", "private ProductId ProductId { get; set; }",
             StringComparison.Ordinal));
 
-        var job = artifact == "ChildReadRepository"
+        var job = artifact == "ReadRepository"
             ? ScratchBackend.Job(artifact, "ChildDetailsReadModel")
             : ScratchBackend.Job(artifact);
         var exception = await Should.ThrowAsync<InvalidOperationException>(() => backend.RunAsync(job));

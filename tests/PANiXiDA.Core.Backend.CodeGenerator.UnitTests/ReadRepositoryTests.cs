@@ -8,6 +8,7 @@ public sealed partial class ReadRepositoryTests
     [Theory(DisplayName = "Generate only supported read operations for aggregates and child entities")]
     [InlineData(true, false)]
     [InlineData(false, true)]
+    [InlineData(true, true)]
     [InlineData(false, false)]
     public async Task GeneratesOnlyAvailableOperations(bool details, bool list)
     {
@@ -17,19 +18,21 @@ public sealed partial class ReadRepositoryTests
         var jobs = new List<JsonObject>
         {
             parent,
-            ScratchBackend.Job("ChildReadRepository", "ChildReadDbModel")
+            ScratchBackend.Job("ChildReadDbModel")
         };
         if (details)
         {
-            jobs.Add(ScratchBackend.Job(
-                "DetailsReadModel", "DetailsReadModelMapper", "ChildDetailsReadModel", "ChildDetailsReadModelMapper"));
+            var detailsJob = ScratchBackend.Job(
+                "DetailsReadModel", "DetailsReadModelMapper", "ChildDetailsReadModel", "ChildDetailsReadModelMapper");
+            detailsJob["models"]![0]!["children"]![0]!["listFields"] = new JsonArray("Id");
+            jobs.Add(detailsJob);
         }
 
         if (list)
         {
             jobs.Add(ScratchBackend.Job(
                 "ListItemReadModel", "ListItemReadModelMapper", "ListItemReadModelSorting",
-                "ChildListItemReadModel", "ChildListItemReadModelMapper", "ChildListItemReadModelSorting"));
+                "ChildListItemReadModel", "ChildListItemReadModelMapper", "ChildListItemReadModelSorting", "ChildFilter"));
         }
 
         var files = await backend.RunAsync([.. jobs]);
@@ -37,31 +40,21 @@ public sealed partial class ReadRepositoryTests
         var sources = files.Where(file => Path.GetFileName(file.Path).Contains("ReadRepository", StringComparison.Ordinal))
             .Select(file => backend.Read(file.Path))
             .ToArray();
-        sources.Length.ShouldBe(3);
-        sources.ShouldAllBe(source => !source.Contains(" ProductVariantsReadRepository", StringComparison.Ordinal));
-        var parents = files.Where(file => Path.GetFileName(file.Path) is "IProductsReadRepository.cs" or "ProductsReadRepository.cs")
-            .Select(file => backend.Read(file.Path));
-        foreach (var source in parents)
+        sources.Length.ShouldBe(2);
+        foreach (var source in sources)
         {
             source.Contains(".Read.GetDetails;", StringComparison.Ordinal).ShouldBe(details);
             source.Contains("GetByIdAsync(", StringComparison.Ordinal).ShouldBe(details);
             source.Contains(".Read.GetList;", StringComparison.Ordinal).ShouldBe(list);
             source.Contains("GetPagedListAsync(", StringComparison.Ordinal).ShouldBe(list);
-        }
-
-        var children = files.Where(file => file.Path.EndsWith("ReadRepository.ProductVariants.cs", StringComparison.Ordinal))
-            .Select(file => backend.Read(file.Path))
-            .ToArray();
-        children.Length.ShouldBe(1);
-        var contract = files.Single(file => Path.GetFileName(file.Path) == "IProductsReadRepository.cs");
-        backend.Read(contract.Path).Contains("GetVariantsItemByIdAsync(", StringComparison.Ordinal).ShouldBe(details);
-        backend.Read(contract.Path).Contains("GetVariantsPageAsync(", StringComparison.Ordinal).ShouldBe(list);
-        foreach (var source in children)
-        {
             source.Contains("GetVariantsItemByIdAsync(", StringComparison.Ordinal).ShouldBe(details);
             source.Contains("GetVariantsPageAsync(", StringComparison.Ordinal).ShouldBe(list);
+            source.Contains("ProductVariantsFilter filter,", StringComparison.Ordinal).ShouldBe(list);
         }
 
+        var repository = files.Single(file => Path.GetFileName(file.Path) == "ProductsReadRepository.cs");
+        backend.Read(repository.Path).ShouldContain("public sealed class ProductsReadRepository(");
+        backend.Read(repository.Path).Contains("_readDbContext", StringComparison.Ordinal).ShouldBe(details || list);
         await backend.BuildLayerAsync("Infrastructure");
     }
 
@@ -84,7 +77,7 @@ public sealed partial class ReadRepositoryTests
         await backend.RunAsync(ScratchBackend.Job("IReadRepository", "ReadRepository", "ReadDbModel"));
 
         var job = ScratchBackend.Job(
-            "ChildReadDbModel", "ChildReadRepository",
+            "ChildReadDbModel",
             "ChildDetailsReadModel", "ChildDetailsReadModelMapper",
             "ChildListItemReadModel", "ChildListItemReadModelMapper", "ChildListItemReadModelSorting",
             "ChildFilter", "ChildFilterValidator");
@@ -101,16 +94,15 @@ public sealed partial class ReadRepositoryTests
         var updated = await backend.RunAsync(contracts);
         var contract = updated.Single(file => Path.GetFileName(file.Path) == "IProductsReadRepository.cs");
         var repository = updated.Single(file => Path.GetFileName(file.Path) == "ProductsReadRepository.cs");
-        backend.Read(repository.Path).ShouldContain("private readonly ModuleReadDbContext _readDbContext = dbContext;");
+        var repositorySource = backend.Read(repository.Path);
+        repositorySource.ShouldContain("private readonly ModuleReadDbContext _readDbContext = dbContext;");
+        repositorySource.ShouldContain("GetVariantsItemByIdAsync(");
+        repositorySource.ShouldContain("GetVariantsPageAsync(");
+        repositorySource.ShouldContain("GetAlternateVariantsItemByIdAsync(");
+        repositorySource.ShouldContain("GetAlternateVariantsPageAsync(");
         var readDbModel = updated.Single(file => Path.GetFileName(file.Path) == "ProductReadDbModel.cs");
 
-        var repositories = files.Where(file => Path.GetFileName(file.Path).Contains("ReadRepository.", StringComparison.Ordinal))
-            .ToArray();
-        repositories.Length.ShouldBe(2);
-        repositories.ShouldAllBe(file => file.Path.Contains($"{Path.DirectorySeparatorChar}Products{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
-        repositories.Select(file => backend.Read(file.Path)).ShouldContain(source =>
-            source.Contains("GetAlternateVariantsItemByIdAsync(", StringComparison.Ordinal)
-            && source.Contains("GetAlternateVariantsPageAsync(", StringComparison.Ordinal));
+        files.ShouldNotContain(file => Path.GetFileName(file.Path).Contains("ReadRepository", StringComparison.Ordinal));
         backend.Read(contract.Path).ShouldContain("GetAlternateVariantsPageAsync(");
         var source = backend.Read(readDbModel.Path);
         source.ShouldContain("ICollection<ProductVariantReadDbModel> Variants");
@@ -122,8 +114,9 @@ public sealed partial class ReadRepositoryTests
     public async Task UsesReadModelsThatRemainInTheRepository()
     {
         using var backend = new ScratchBackend();
-        await backend.RunAsync(ScratchBackend.Job("DetailsReadModel", "ListItemReadModel", "ChildReadDbModel"));
-        var delete = ScratchBackend.Job("ListItemReadModel", "ChildReadDbModel");
+        await backend.RunAsync(ScratchBackend.Job(
+            "DetailsReadModel", "ListItemReadModel", "ChildReadDbModel", "ChildDetailsReadModel", "ChildListItemReadModel"));
+        var delete = ScratchBackend.Job("ListItemReadModel", "ChildReadDbModel", "ChildListItemReadModel");
         delete["deleteGenerated"] = true;
 
         var files = await backend.RunAsync(ScratchBackend.Job("IReadRepository", "ReadDbModel"), delete);
@@ -132,6 +125,8 @@ public sealed partial class ReadRepositoryTests
         var source = backend.Read(readRepository.Path);
         source.ShouldContain("GetByIdAsync(");
         source.ShouldNotContain("GetPagedListAsync(");
+        source.ShouldContain("GetVariantsItemByIdAsync(");
+        source.ShouldNotContain("GetVariantsPageAsync(");
         var readDbModel = files.Single(file => Path.GetFileName(file.Path) == "ProductReadDbModel.cs");
         backend.Read(readDbModel.Path).ShouldNotContain("Variants");
         await backend.BuildLayerAsync("Application");
