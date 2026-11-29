@@ -101,7 +101,7 @@ The example generates two files. See the [full CRUD example](tests/PANiXiDA.Core
 - Both read projections include `Id`. Compound value objects map to one column per component through EF Core 10 complex properties, including on child entities. EF infers the optionality of the whole complex property from its CLR type and nullable reference annotations. The generated configuration sets the optionality of each component explicitly. Configure `UseSnakeCaseNamingConvention()` on both DbContexts so write properties and flat read properties such as `ListPriceAmount` map to the same columns. Read projections assemble the nested DTOs. An optional complex property needs at least one non-nullable component to distinguish an absent object. Give entities an EF-bindable constructor whose parameters do not include complex properties.
 - Built-in child persistence requires a public non-nullable CLR property of the aggregate's ID type on the child. With multiple matches, the generator selects the property named after the ID type, such as `ProductVariant.ProductId`. Initialize that property when the aggregate creates the child. Both EF models use it as the foreign key and use `Id` as the primary key. Child IDs must be unique across the entire child table.
 - `Configuration` configures the aggregate collection with `HasMany`, cascade deletion and `AutoInclude` for child configurations planned in any job or already present at their configured paths. `ChildConfiguration` configures the child entity, its key and value objects. Regenerate both artifacts to move a relationship out of an older generated child configuration.
-- A child collection exposes entities deriving from `Entity<TId>`. Configure `collection`, `resource`, `route`, read projections, and the aggregate method names for the write artifacts you select. Create returns `Result<TChildId>`. Update and delete take the child ID first and return `Result`.
+- A child collection exposes entities deriving from `Entity<TId>`. Configure `collection`, `route`, read projections, and the aggregate method names for the write artifacts you select. The element type supplies the name for generated child types and files. The `route` setting supplies the child URL segment. Create returns `Result<TChildId>`. Update and delete take the child ID first and return `Result`.
 - Child write handlers combine ID and value object validation before loading the parent. The aggregate's update and delete methods check whether the child exists. The handlers call the aggregate repository's `Update` after a successful mutation.
 
 For existing generated Create and Update operations, regenerate the commands, validators, handlers, requests, and mappers together. Clients should send compound components directly in the JSON body, for example `{"amount": 20, "currency": "USD"}`.
@@ -116,9 +116,9 @@ For existing generated Create and Update operations, regenerate the commands, va
 | `templates` | Optional mapping from an artifact name or an embedded partial filename to a Scriban file within the repository. Relative paths are resolved from `templateBaseDirectory`, which defaults to the repository root when passing `IConfiguration`. |
 | `outputDirectory` | Optional mapping from an artifact name to a directory relative to the repository root. Supports `{Module}`, `{ModuleName}`, `{Feature}`, and `{Resource}`. |
 | `overwriteExisting` | Allows replacing selected files. Defaults to `false`. |
-| `deleteGenerated` | Deletes existing files at the selected output paths without building Domain. Defaults to `false`. |
+| `deleteGenerated` | Deletes existing files at the selected output paths. Defaults to `false`. |
 
-`deleteGenerated` uses the file names and directories resolved from the job, including `outputDirectory` overrides. It also deletes manually edited files at those paths and skips missing files.
+`deleteGenerated` uses the file names and directories resolved from the job, including `outputDirectory` overrides. It also deletes manually edited files at those paths and skips missing files. Jobs that select child artifacts build Domain to resolve their entity names. Jobs that select only aggregate artifacts use the configured aggregate name.
 
 For example, `"templates": { "CreateCommand": "Templates/MyCreate.sbn", "DtoRecord.sbn": "Templates/MyDto.sbn" }` overrides one artifact and one shared partial for the job. All other templates come from the package. Pass `templateBaseDirectory: "tools/Acme.Store.CodeGenerator"` to resolve the example overrides next to the tool project. The overload that takes a JSON path resolves relative overrides from that file's directory.
 
@@ -143,15 +143,7 @@ Child read use cases, projections, and mappers live under the aggregate feature.
 
 The aggregate's `ReadDbModel` declares child collections as `ICollection<T>`. It includes child models from the current generation run and configured child model files that already exist. When adding or removing a child collection, regenerate or edit the aggregate read model as well. If an older child model declares the collection in a partial aggregate class, update both generated files together. Non-nullable strings in read database models are initialized with `string.Empty`.
 
-When a child `resource` produces a different table name than the domain entity, the generator includes a read configuration that maps to the write table. For example, the `CatalogVariant` resource for the `ProductVariant` entity maps to `product_variants`. Apply the generated configuration in the module's read context after the base registrations. Import the namespace containing the generated read model.
-
-```csharp
-protected override void OnModelCreating(ModelBuilder modelBuilder)
-{
-    base.OnModelCreating(modelBuilder);
-    CatalogVariantReadDbModelConfiguration.Configure(modelBuilder);
-}
-```
+The child read database model uses its domain entity name, so `ProductVariantReadDbModel` and `ProductVariant` both map to `product_variants` by convention. When upgrading an existing configuration, remove `children[].resource`. If it renamed generated types, replace those files and remove the old read-context configuration call.
 
 Select `Filter` and `FilterValidator` to generate the feature's `IFilter` record and FluentValidation validator under `Application/<Feature>/Common/Filters`. Use `ChildFilter` and `ChildFilterValidator` for a child feature. These artifacts can be generated independently of read operations.
 

@@ -1,7 +1,5 @@
 {{ if model.child && model.child.requires_read_foreign_key_mapping }}using System.ComponentModel.DataAnnotations.Schema;
 
-{{ end }}{{ if model.child && model.child.requires_read_table_mapping }}using Microsoft.EntityFrameworkCore;
-
 {{ end }}namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_feature }}.Read.DbModels;
 
 {{ if model.child }}public sealed class {{ model.resource }}ReadDbModel : ReadDbModel<Guid>
@@ -20,14 +18,3 @@
    previous_compound = field.composite }}{{ end }}{{ if model.child_read_db_models.size > 0 }}{{ if model.fields.size > 0 }}
 {{ end }}{{ for child in model.child_read_db_models }}    public ICollection<{{ child.resource }}ReadDbModel> {{ csharp_argument child.child.collection false }} { get; set; } = [];
 {{ end }}{{ end }}}
-{{ if model.child && model.child.requires_read_table_mapping }}
-internal static class {{ model.resource }}ReadDbModelConfiguration
-{
-    internal static void Configure(ModelBuilder modelBuilder)
-    {
-        var entity = modelBuilder.Entity<{{ model.resource }}ReadDbModel>();
-        entity.ToTable("{{ model.child.table }}", entity.Metadata.GetSchema());
-    }
-}
-
-{{ end }}

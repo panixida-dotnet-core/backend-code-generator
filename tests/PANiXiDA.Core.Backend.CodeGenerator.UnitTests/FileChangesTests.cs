@@ -23,14 +23,13 @@ public sealed class FileChangesTests
         backend.Read(replaced.Path).ShouldContain("CreateProductCommand");
     }
 
-    [Fact(DisplayName = "Delete only selected generated files without building the Domain project")]
+    [Fact(DisplayName = "Delete child files using the domain entity name")]
     public async Task DeletesSelectedFiles()
     {
         using var backend = new ScratchBackend();
         var files = await backend.RunAsync(ScratchBackend.Job("CreateCommand", "ChildCreateCommand"));
         var root = files.Single(file => Path.GetFileName(file.Path) == "CreateProductCommand.cs");
         var child = files.Single(file => Path.GetFileName(file.Path) == "CreateProductVariantCommand.cs");
-        backend.Write($"{ScratchBackend.DomainDirectory}/{ScratchBackend.ModuleName}.Domain.csproj", "invalid project");
         var job = ScratchBackend.Job("ChildCreateCommand");
         job["deleteGenerated"] = true;
 
@@ -42,7 +41,7 @@ public sealed class FileChangesTests
         (await backend.RunAsync(job)).ShouldBeEmpty();
     }
 
-    [Fact(DisplayName = "Delete only configured paths regardless of the existing source content")]
+    [Fact(DisplayName = "Delete aggregate files at configured paths without building the Domain project")]
     public async Task DeletesExistingFileAtConfiguredPath()
     {
         using var backend = new ScratchBackend();
@@ -53,6 +52,7 @@ public sealed class FileChangesTests
         const string otherPath = "generated/Keep.cs";
         backend.Write(path, "public sealed class CreateProductCommand;");
         backend.Write(otherPath, "public sealed class Keep;");
+        backend.Write($"{ScratchBackend.DomainDirectory}/{ScratchBackend.ModuleName}.Domain.csproj", "invalid project");
 
         var deleted = (await backend.RunAsync(job)).ShouldHaveSingleItem();
 

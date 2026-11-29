@@ -323,8 +323,8 @@ public sealed class GenerationTests
             """);
     }
 
-    [Fact(DisplayName = "Map a child read model to its write table and non-conventional foreign key")]
-    public async Task MapsRenamedChildReadModel()
+    [Fact(DisplayName = "Map a child read model to its write table by convention and preserve a custom foreign key")]
+    public async Task MapsChildReadModelWithCustomForeignKey()
     {
         using var backend = new ScratchBackend();
         const string child = ScratchBackend.DomainDirectory + "/Products/Entities/ProductVariants/ProductVariant.cs";
@@ -338,15 +338,14 @@ public sealed class GenerationTests
         backend.Write(aggregate, backend.Read(aggregate).Replace("ProductVariant.Create(productId:", "ProductVariant.Create(ownerId:",
             StringComparison.Ordinal));
         var job = ScratchBackend.Job("Configuration", "ChildConfiguration", "ReadDbModel", "ChildReadDbModel");
-        job["models"]![0]!["children"]![0]!["resource"] = "CatalogVariant";
 
         var files = await backend.RunAsync(job);
 
-        var source = backend.Read(files.Single(file => Path.GetFileName(file.Path) == "CatalogVariantReadDbModel.cs").Path);
-        source.ShouldContain("CatalogVariantReadDbModel : ReadDbModel<Guid>");
+        var source = backend.Read(files.Single(file => Path.GetFileName(file.Path) == "ProductVariantReadDbModel.cs").Path);
+        source.ShouldContain("ProductVariantReadDbModel : ReadDbModel<Guid>");
         source.ShouldContain("[ForeignKey(nameof(OwnerId))]");
         source.ShouldContain("public ProductReadDbModel? ParentProduct1");
-        source.ShouldContain("entity.ToTable(\"product_variants\", entity.Metadata.GetSchema());");
+        source.ShouldNotContain("ReadDbModelConfiguration");
         await backend.RunLayerAsync("Infrastructure", backend.Read("tools/Generator/VerifyChildReadMapping.cs"));
     }
 
@@ -763,7 +762,6 @@ public sealed class GenerationTests
     {
         using var backend = new ScratchBackend();
         var job = ScratchBackend.Job("CreateCommand", "UpdateCommand", "ChildConfiguration");
-        job["models"]![0]!["children"]![0]!["resource"] = "Variant";
         job["templates"] = new JsonObject
         {
             ["CreateCommand"] = "Overrides/Create.sbn",
@@ -782,7 +780,7 @@ public sealed class GenerationTests
         backend.Read(commandPath).ShouldContain("// Custom Product");
         var update = files.Single(file => Path.GetFileName(file.Path) == "UpdateProductCommand.cs");
         backend.Read(update.Path).ShouldContain("// Local partial for UpdateProductCommand");
-        var childConfiguration = files.Single(file => Path.GetFileName(file.Path) == "VariantConfiguration.cs");
+        var childConfiguration = files.Single(file => Path.GetFileName(file.Path) == "ProductVariantConfiguration.cs");
         backend.Read(childConfiguration.Path).ShouldContain("class ProductVariantConfiguration;");
     }
 

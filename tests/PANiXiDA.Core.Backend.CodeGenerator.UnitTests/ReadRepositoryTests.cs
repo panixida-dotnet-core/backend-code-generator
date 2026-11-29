@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace PANiXiDA.Core.Backend.CodeGenerator.UnitTests;
 
@@ -69,11 +70,14 @@ public sealed class ReadRepositoryTests
     {
         using var backend = new ScratchBackend();
         var productPath = $"{ScratchBackend.DomainDirectory}/Products/Product.cs";
+        const string variants = ScratchBackend.DomainDirectory + "/Products/Entities/ProductVariants";
+        backend.Write($"{variants}/AlternateProductVariant.cs", Regex.Replace(
+            backend.Read($"{variants}/ProductVariant.cs"), @"\bProductVariant\b", "AlternateProductVariant"));
         var product = backend.Read(productPath).Replace(
             "public IReadOnlyCollection<ProductVariant> Variants => _variants.AsReadOnly();",
             """
             public IReadOnlyCollection<ProductVariant> Variants => _variants.AsReadOnly();
-                public IReadOnlyCollection<ProductVariant> AlternateVariants => _variants.AsReadOnly();
+                public IReadOnlyCollection<AlternateProductVariant> AlternateVariants => [];
             """,
             StringComparison.Ordinal);
         backend.Write(productPath, product);
@@ -87,7 +91,6 @@ public sealed class ReadRepositoryTests
         var children = job["models"]![0]!["children"]!.AsArray();
         var alternate = children[0]!.DeepClone().AsObject();
         alternate["collection"] = "AlternateVariants";
-        alternate["resource"] = "AlternateProductVariant";
         alternate["route"] = "alternate-variants";
         children.Add(alternate);
 

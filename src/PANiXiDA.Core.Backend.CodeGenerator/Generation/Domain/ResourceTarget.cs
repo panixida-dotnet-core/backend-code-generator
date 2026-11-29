@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using PANiXiDA.Core.Backend.CodeGenerator.Configuration;
 
 namespace PANiXiDA.Core.Backend.CodeGenerator.Generation.Domain;
@@ -8,17 +10,16 @@ internal sealed record ResourceTarget(DomainProject Project, string Feature, str
 
     public string Aggregate => $"{Domain}.{Resource}";
 
-    internal ResourceTarget ForChild(ChildSettings? child)
+    internal (ResourceTarget Target, Type Entity) ForChild(Type aggregate, [NotNull] ChildSettings? child)
     {
-        if (child is null
-            || !DomainProject.IsIdentifier(child.Collection)
-            || !DomainProject.IsIdentifier(child.Resource))
+        if (child is null || !DomainProject.IsIdentifier(child.Collection))
         {
             throw new InvalidOperationException(
-                $"'{Aggregate}' requires a valid collection and resource for each child.");
+                $"'{Aggregate}' requires a valid collection for each child.");
         }
 
-        return new ResourceTarget(Project, Resource + child.Collection, child.Resource);
+        var entity = DomainTypeInspector.GetChildEntity(aggregate, child.Collection);
+        return (new ResourceTarget(Project, Resource + child.Collection, entity.Name), entity);
     }
 
     internal string DefaultDirectory(string layer) => GetDefaultDirectory(layer, required: true)!;

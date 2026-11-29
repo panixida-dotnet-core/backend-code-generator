@@ -56,7 +56,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         var rootArtifacts = artifacts.Where(artifact => !artifact.Child).ToArray();
         var childArtifacts = artifacts.Where(artifact => artifact.Child).ToArray();
         var project = DomainProject.Find(repository, job.PathToModels);
-        var assembly = job.DeleteGenerated
+        var assembly = job.DeleteGenerated && childArtifacts.Length == 0
             ? null
             : await GetDomainAsync(project, cancellationToken);
 
@@ -144,10 +144,10 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         var target = project.Locate(settings.Aggregate);
         if (rootArtifacts.Length > 0)
         {
-            var model = assembly is null
+            var model = job.DeleteGenerated
                 ? null
                 : ResourceModelFactory.Create(
-                    assembly,
+                    assembly!,
                     target,
                     settings,
                     includeCreate: rootArtifacts.Any(artifact => artifact.Name.StartsWith("Create", StringComparison.Ordinal)),
@@ -160,12 +160,12 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             return;
         }
 
-        AddChildren(target, assembly, settings, job, childArtifacts);
+        AddChildren(target, assembly!, settings, job, childArtifacts);
     }
 
     private void AddChildren(
         ResourceTarget target,
-        Assembly? assembly,
+        Assembly assembly,
         ResourceSettings settings,
         JobSettings job,
         TemplateArtifact[] artifacts)
@@ -176,12 +176,13 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         }
 
         var childNames = artifacts.Select(artifact => artifact.Name).ToArray();
+        var aggregate = DomainTypeInspector.GetAggregate(assembly, target);
         foreach (var child in settings.Children)
         {
-            var childTarget = target.ForChild(child);
-            var model = assembly is null
+            var (childTarget, entity) = target.ForChild(aggregate, child);
+            var model = job.DeleteGenerated
                 ? null
-                : ResourceModelFactory.CreateChild(assembly, target, childTarget, settings.Route, child, childNames);
+                : ResourceModelFactory.CreateChild(target, childTarget, (aggregate, entity), settings.Route, child, childNames);
             AddArtifacts(childTarget, $"{target.Aggregate}.{child.Collection}", model, job, artifacts, target);
         }
     }
@@ -263,7 +264,8 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         var settings = output.Job.Models.Single(model => model.Aggregate == output.Owner);
         foreach (var child in settings.Children ?? [])
         {
-            var target = output.Target.ForChild(child);
+            var aggregate = DomainTypeInspector.GetAggregate(_domains[output.Target.Project.ProjectFile].Assembly, output.Target);
+            var (target, entity) = output.Target.ForChild(aggregate, child);
             if (children.ContainsKey(target)
                 || !HasArtifact(target, output.Job, artifactName, output.Target))
             {
@@ -271,7 +273,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             }
 
             var model = ResourceModelFactory.CreateChild(
-                _domains[output.Target.Project.ProjectFile].Assembly, output.Target, target, settings.Route, child, []);
+                output.Target, target, (aggregate, entity), settings.Route, child, []);
             children.Add(target, output with { Target = target, Model = model, Artifact = artifact, Parent = output.Target });
         }
 

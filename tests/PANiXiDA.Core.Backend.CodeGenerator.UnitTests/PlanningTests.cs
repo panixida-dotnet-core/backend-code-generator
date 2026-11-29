@@ -53,11 +53,11 @@ public sealed class PlanningTests
     [Theory(DisplayName = "Reject incomplete model and child entries")]
     [InlineData("null", "CreateCommand", "cannot contain null")]
     [InlineData("""{"aggregate":"Organization.Product.Module.Domain.Products.Product","children":[null]}""",
-        "ChildCreateCommand", "valid collection and resource")]
+        "ChildCreateCommand", "valid collection")]
     [InlineData("""{"aggregate":"Organization.Product.Module.Domain.Products.Product","children":[{"collection":"!"}]}""",
-        "ChildCreateCommand", "valid collection and resource")]
-    [InlineData("""{"aggregate":"Organization.Product.Module.Domain.Products.Product","children":[{"collection":"Variants","resource":"!"}]}""",
-        "ChildCreateCommand", "valid collection and resource")]
+        "ChildCreateCommand", "valid collection")]
+    [InlineData("""{"aggregate":"Organization.Product.Module.Domain.Products.Product","children":[{"collection":"Missing"}]}""",
+        "ChildCreateCommand", "public collection")]
     public async Task RejectsIncompleteEntries(string json, string artifact, string message)
     {
         using var backend = new ScratchBackend();

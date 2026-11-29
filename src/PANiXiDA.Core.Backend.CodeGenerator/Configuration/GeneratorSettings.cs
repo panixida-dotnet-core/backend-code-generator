@@ -20,7 +20,6 @@ internal sealed record ResourceSettings(
 
 internal sealed record ChildSettings(
     string Collection,
-    string Resource,
     string Route,
     IReadOnlyList<string> DetailsFields,
     IReadOnlyList<string> ListFields,

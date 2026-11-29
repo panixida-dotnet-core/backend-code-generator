@@ -87,10 +87,13 @@ public sealed class ResourceModelTests
     public void RejectsInvalidChildren(string collection, string rootRoute, string childRoute, string? method, string message)
     {
         var parent = Target(nameof(ValidRoot));
-        var settings = new ChildSettings(collection, "Child", childRoute, ["Id"], ["Id"], method, "UpdateVariant", "RemoveVariant");
+        var settings = new ChildSettings(collection, childRoute, ["Id"], ["Id"], method, "UpdateVariant", "RemoveVariant");
 
-        var error = Should.Throw<InvalidOperationException>(() => ResourceModelFactory.CreateChild(
-            typeof(ValidRoot).Assembly, parent, parent.ForChild(settings), rootRoute, settings, ["ChildCreateHandler"]));
+        var error = Should.Throw<InvalidOperationException>(() =>
+        {
+            var (target, entity) = parent.ForChild(typeof(ValidRoot), settings);
+            ResourceModelFactory.CreateChild(parent, target, (typeof(ValidRoot), entity), rootRoute, settings, ["ChildCreateHandler"]);
+        });
 
         error.Message.ShouldContain(message);
     }
@@ -99,11 +102,13 @@ public sealed class ResourceModelTests
     public void SupportsReadOnlyChildren()
     {
         var parent = Target(nameof(ValidRoot));
-        var settings = new ChildSettings(nameof(ValidRoot.Variants), "Variant", "variants", ["Id"], ["Id"]);
+        var settings = new ChildSettings(nameof(ValidRoot.Variants), "variants", ["Id"], ["Id"]);
+        var (target, entity) = parent.ForChild(typeof(ValidRoot), settings);
 
-        var child = ResourceModelFactory.CreateChild(typeof(ValidRoot).Assembly, parent, parent.ForChild(settings),
+        var child = ResourceModelFactory.CreateChild(parent, target, (typeof(ValidRoot), entity),
             "roots", settings, ["ChildGetListHandler"]);
 
+        child.Resource.ShouldBe(entity.Name);
         child.Route.ShouldBe("roots/{validrootid:guid}/variants");
         child.CreateFields.ShouldBeEmpty();
         child.UpdateFields.ShouldBeEmpty();

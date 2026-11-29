@@ -1,8 +1,6 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 
-using Humanizer;
-
 using PANiXiDA.Core.Backend.CodeGenerator.Configuration;
 using PANiXiDA.Core.Backend.CodeGenerator.Generation.Domain;
 
@@ -46,9 +44,9 @@ internal static class ResourceModelFactory
     }
 
     internal static ResourceModel CreateChild(
-        Assembly domainAssembly,
         ResourceTarget parent,
         ResourceTarget target,
+        (Type Aggregate, Type Entity) types,
         string parentRoute,
         ChildSettings settings,
         IReadOnlyList<string> artifacts)
@@ -59,18 +57,8 @@ internal static class ResourceModelFactory
                 $"'{parent.Aggregate}' and its child require lowercase route segments.");
         }
 
-        var aggregate = DomainTypeInspector.GetAggregate(domainAssembly, parent);
+        var (aggregate, entity) = types;
         var parentId = DomainTypeInspector.GetId(aggregate, DomainTypeInspector.AggregateRootType);
-        var collection = aggregate.GetProperty(settings.Collection, BindingFlags.Instance | BindingFlags.Public);
-        var entities = collection is { GetMethod.IsPublic: true }
-            ? DomainTypeInspector.GetEntityElements(collection.PropertyType)
-            : [];
-        if (entities is not [{ IsPublic: true, IsClass: true, IsAbstract: false, IsGenericType: false } entity])
-        {
-            throw new InvalidOperationException(
-                $"'{parent.Aggregate}.{settings.Collection}' must be a public collection of child entities.");
-        }
-
         var id = DomainTypeInspector.GetId(entity, DomainTypeInspector.EntityType);
         var nullability = new NullabilityInfoContext();
         var foreignKey = DomainTypeInspector.FindParentForeignKey(entity, parentId, nullability);
@@ -92,7 +80,6 @@ internal static class ResourceModelFactory
         }
 
         var routeId = char.ToLowerInvariant(parent.Resource[0]) + parent.Resource[1..] + "Id";
-        var table = GetTableName(entity.Name);
         var child = new ChildModel(
             parent.Domain,
             parent.Feature,
@@ -102,9 +89,7 @@ internal static class ResourceModelFactory
             routeId,
             settings.Collection,
             entity.Name,
-            table,
             GetReadNavigation(parent.Resource, target.Resource, foreignKey, fields),
-            table != GetTableName(target.Resource),
             [.. CodeFieldFactory.GetFields(aggregate, nullability)
                 .Where(field => field.RequiredString || (field.Composite && !field.Optional))],
             settings.CreateMethod,
@@ -119,9 +104,6 @@ internal static class ResourceModelFactory
             (settings.DetailsFields, settings.ListFields),
             child);
     }
-
-    private static string GetTableName(string resource) =>
-        resource.Pluralize(inputIsKnownToBeSingular: false).Underscore().ToLowerInvariant();
 
     private static string GetReadNavigation(
         string parentResource, string resource, string? foreignKey, IReadOnlyList<CodeField> fields)

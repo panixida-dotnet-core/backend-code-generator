@@ -61,10 +61,11 @@ public sealed class ConfigurationTests
     public async Task GeneratesFromProjectConfiguration(string? templateBaseDirectory)
     {
         using var backend = new ScratchBackend();
-        var job = ScratchBackend.Job("CreateCommand", "ChildGetListEndpoint");
+        var job = ScratchBackend.Job("CreateCommand", "ChildGetListEndpoint", "ChildEndpoints");
         job.Remove("overwriteExisting");
         job.Remove("deleteGenerated");
         var child = job["models"]![0]!["children"]![0]!.AsObject();
+        child["route"] = "catalog-variants";
         child.Remove("createMethod");
         child.Remove("updateMethod");
         child.Remove("deleteMethod");
@@ -76,11 +77,13 @@ public sealed class ConfigurationTests
         var files = await BackendCodeGenerator.GenerateAsync(
             configuration, backend.Root, templateBaseDirectory, TestContext.Current.CancellationToken);
 
-        files.Count.ShouldBe(2);
+        files.Count.ShouldBe(3);
         var command = files.Single(file => Path.GetFileName(file.Path) == "CreateProductCommand.cs");
         backend.Read(command.Path).ShouldContain("// Configured Product");
         var endpoint = files.Single(file => Path.GetFileName(file.Path) == "GetProductVariantsListEndpoint.cs");
         backend.Read(endpoint.Path).ShouldContain("GetProductVariantsList");
+        var group = files.Single(file => Path.GetFileName(file.Path) == "ProductVariantsEndpoints.cs");
+        backend.Read(group.Path).ShouldContain("products/{productid:guid}/catalog-variants");
     }
 
     [Fact(DisplayName = "Allow a caller to pass configuration alone")]
@@ -94,18 +97,21 @@ public sealed class ConfigurationTests
         files.ShouldBeEmpty();
     }
 
-    [Fact(DisplayName = "Report unsupported job keys when binding configuration")]
-    public async Task RejectsUnknownBoundSettings()
+    [Theory(DisplayName = "Report unsupported keys when binding configuration")]
+    [InlineData("needMigrate")]
+    [InlineData("resource")]
+    public async Task RejectsUnknownBoundSettings(string key)
     {
         using var backend = new ScratchBackend();
         var job = ScratchBackend.Job("CreateCommand");
-        job["needMigrate"] = false;
+        var section = key == "resource" ? job["models"]![0]!["children"]![0]!.AsObject() : job;
+        section[key] = "unsupported";
         var configuration = WriteProjectConfiguration(backend, job);
 
         var exception = await Should.ThrowAsync<InvalidOperationException>(() => BackendCodeGenerator.GenerateAsync(
             configuration, backend.Root, cancellationToken: TestContext.Current.CancellationToken));
 
-        exception.ToString().ShouldContain("needMigrate");
+        exception.ToString().ShouldContain(key);
     }
 
     [Fact(DisplayName = "Reject a null configuration and honor cancellation before binding")]
