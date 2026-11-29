@@ -22,10 +22,12 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
     private const string EndpointsArtifactName = "Endpoints";
     private const string ChildEndpointsArtifactName = ChildArtifactPrefix + EndpointsArtifactName;
     private const string ChildReadRepositoryName = "ChildReadRepository";
+    private const string ConfigurationArtifactName = "Configuration";
+    private const string ChildConfigurationName = ChildArtifactPrefix + ConfigurationArtifactName;
 
     private static readonly HashSet<string> s_storageArtifacts =
     [
-        "Configuration", "ChildConfiguration", "ReadDbModel", "ChildReadDbModel",
+        ConfigurationArtifactName, ChildConfigurationName, "ReadDbModel", "ChildReadDbModel",
         "DetailsReadModelMapper", "ChildDetailsReadModelMapper", "ListItemReadModelMapper", "ChildListItemReadModelMapper"
     ];
 
@@ -215,6 +217,16 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             return null;
         }
 
+        if (output.Artifact.Name == ConfigurationArtifactName)
+        {
+            return model with
+            {
+                ChildRelationships = [.. GetChildArtifacts(output, ChildConfigurationName)
+                    .Select(child => child.Model!)
+                    .DistinctBy(child => child.Child!.Collection)]
+            };
+        }
+
         var name = output.Artifact.Child ? output.Artifact.Name[ChildArtifactPrefix.Length..] : output.Artifact.Name;
         var isReadRepository = name is "IReadRepository" or "ReadRepository";
         var hasListItemReadModel = isReadRepository && HasArtifact(output, "ListItemReadModel");
@@ -228,13 +240,15 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             HasDetailsEndpoint = name == "CreateEndpoint" && HasArtifact(output, "GetDetailsEndpoint"),
             HasFilter = usesFilter && HasArtifact(output, "Filter"),
             HasFilterValidator = name == "GetListQueryValidator" && HasArtifact(output, "FilterValidator"),
-            ChildReadContracts = name == "IReadRepository" ? GetChildReadContracts(output) : []
+            ChildReadContracts = name == "IReadRepository"
+                ? [.. GetChildArtifacts(output, ChildReadRepositoryName).Select(child => GetTemplateModel(child)!)]
+                : []
         };
     }
 
-    private ResourceModel[] GetChildReadContracts(PlannedArtifact output)
+    private IEnumerable<PlannedArtifact> GetChildArtifacts(PlannedArtifact output, string artifactName)
     {
-        var artifact = _catalog[ChildReadRepositoryName];
+        var artifact = _catalog[artifactName];
         var children = _outputs
             .Where(candidate => candidate.Parent == output.Target && candidate.Artifact == artifact && candidate.Model is not null)
             .DistinctBy(candidate => candidate.Target)
@@ -244,7 +258,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         {
             var target = output.Target.ForChild(child);
             if (children.ContainsKey(target)
-                || !HasArtifact(target, output.Job, ChildReadRepositoryName, output.Target))
+                || !HasArtifact(target, output.Job, artifactName, output.Target))
             {
                 continue;
             }
@@ -254,7 +268,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             children.Add(target, output with { Target = target, Model = model, Artifact = artifact, Parent = output.Target });
         }
 
-        return [.. children.Values.Select(child => GetTemplateModel(child)!)];
+        return children.Values;
     }
 
     private bool HasArtifact(PlannedArtifact output, string name)
@@ -334,7 +348,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         var repositoryParent = artifact.Name == ChildReadRepositoryName ? parent : null;
         var belongsToParent = (artifact.Layer is ModuleLayer.Application or ModuleLayer.Infrastructure
             && artifact.RelativePath.StartsWith("Read/", StringComparison.Ordinal))
-            || artifact.Name == "ChildConfiguration";
+            || artifact.Name == ChildConfigurationName;
         var directoryTarget = repositoryParent ?? (belongsToParent ? parent : null) ?? target;
         var file = artifact.RelativePath.Replace(ResourcePlaceholder, target.Resource, StringComparison.Ordinal)
             .Replace(FeaturePlaceholder, repositoryParent?.Feature ?? target.Feature, StringComparison.Ordinal);
@@ -382,21 +396,33 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             : artifact.SourcePath;
         if (templatePath == artifact.SourcePath && s_storageArtifacts.Contains(artifact.Name))
         {
-            var child = model!.Child;
-            if (artifact.Name is "ChildConfiguration" or "ChildReadDbModel"
-                && child!.ForeignKey is null)
+            if (artifact.Name is ChildConfigurationName or "ChildReadDbModel")
             {
-                throw new InvalidOperationException(
-                    $"'{model.Domain}.{child.Entity}' requires a public non-nullable foreign-key property of type '{child.ParentId}'. "
-                    + $"If several properties match, name the parent key property '{child.ParentId}'.");
+                ValidateChildForeignKey(model!);
             }
 
-            StorageComponent.Validate(model.Fields, child?.ForeignKey);
+            foreach (var relationship in model!.ChildRelationships)
+            {
+                ValidateChildForeignKey(relationship);
+            }
+
+            StorageComponent.Validate(model.Fields, model.Child?.ForeignKey);
         }
 
         var partials = new PartialTemplateLoader(repository, job.Templates);
         var source = Render(templatePath, model, parsedTemplates, partials);
         return new OutputChange(path, previous, Encoding.UTF8.GetBytes(source));
+    }
+
+    private static void ValidateChildForeignKey(ResourceModel model)
+    {
+        var child = model.Child!;
+        if (child.ForeignKey is null)
+        {
+            throw new InvalidOperationException(
+                $"'{model.Domain}.{child.Entity}' requires a public non-nullable foreign-key property of type '{child.ParentId}'. "
+                + $"If several properties match, name the parent key property '{child.ParentId}'.");
+        }
     }
 
     private static string Render(

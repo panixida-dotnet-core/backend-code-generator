@@ -13,31 +13,26 @@ internal sealed record WriteConfigurationTypes(
     {
         var types = DomainTypeReferences.GetFieldTypes(entity, model.Fields.Where(field => field.ValueObject is not null && !field.Composite))
             .Prepend(id)
-            .Prepend(entity)
-            .Prepend(aggregate);
+            .Prepend(entity);
         if (parentId is not null)
         {
             types = types.Append(parentId);
         }
 
         string[] efTypes = model.Child is null
-            ? ["AuditableEntityConfiguration`1", "EntityTypeBuilder`1"]
-            : ["IEntityTypeConfiguration`1", "EntityTypeBuilder`1", "DeleteBehavior", "PropertyAccessMode"];
+            ? ["AuditableEntityConfiguration`1", "EntityTypeBuilder`1", "DeleteBehavior", "PropertyAccessMode"]
+            : ["IEntityTypeConfiguration`1", "EntityTypeBuilder`1"];
 
         var reservedNames = model.Module.Split('.')
             .Concat(WriteAggregateNaming.PersistenceNamespaces)
             .Append(model.AggregateFeature)
             .Append($"{model.Resource}Configuration");
-        if (model.Child is not null)
-        {
-            reservedNames = reservedNames.Append($"{model.Resource}RelationshipConfiguration");
-        }
 
         var references = DomainTypeReferences.Create(types, aggregate, [], efTypes, reservedNames);
         return new WriteConfigurationTypes(
             references.Imports,
             references.Aliases,
-            references.Names[aggregate],
+            references.Names.GetValueOrDefault(aggregate, $"global::{aggregate.FullName}"),
             references.Names[entity],
             references.Names[id],
             parentId is null ? null : references.Names[parentId],

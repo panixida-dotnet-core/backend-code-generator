@@ -146,9 +146,9 @@ public sealed class GenerationTests
         code.ShouldContain(source => source.Contains("productsReadRepository.GetVariantsItemByIdAsync(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("productsReadRepository.GetVariantsPageAsync(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("products/{productid:guid}/variants", StringComparison.Ordinal));
-        code.ShouldContain(source => source.Contains("IEntityTypeConfiguration<DomainAggregate>", StringComparison.Ordinal)
-            && source.Contains($"using DomainAggregate = {ScratchBackend.Product};", StringComparison.Ordinal));
         var productConfiguration = ReadGenerated("ProductConfiguration.cs");
+        productConfiguration.ShouldContain("AuditableEntityConfiguration<DomainAggregate>");
+        productConfiguration.ShouldContain($"using DomainAggregate = {ScratchBackend.Product};");
         productConfiguration.ShouldContain($"using {ScratchBackend.ModuleName}.Domain.Products.ValueObjects;");
         productConfiguration.ShouldContain($"using {ScratchBackend.ModuleName}.Domain.Products.Enumerations;");
         productConfiguration.ShouldContain(".HasMaxLength(ProductName.MaxLength)");
@@ -156,14 +156,19 @@ public sealed class GenerationTests
         productConfiguration.ShouldContain("builder.ComplexProperty(");
         productConfiguration.ShouldContain("item => item.ListPrice,");
         productConfiguration.ShouldContain("value.IsRequired(required: false);");
+        productConfiguration.ShouldContain("builder.HasMany(item => item.Variants)");
+        productConfiguration.ShouldContain(".HasForeignKey(item => item.ProductId)");
+        productConfiguration.ShouldContain(".OnDelete(DeleteBehavior.Cascade)");
+        productConfiguration.ShouldContain("builder.Navigation(item => item.Variants)");
+        productConfiguration.ShouldContain(".AutoInclude();");
         productConfiguration.ShouldNotContain("global::");
         var variantConfiguration = ReadGenerated("ProductVariantConfiguration.cs");
         variantConfiguration.ShouldContain($"using {ScratchBackend.ModuleName}.Domain.Products.ValueObjects;");
-        variantConfiguration.ShouldContain("class ProductVariantRelationshipConfiguration");
-        variantConfiguration.ShouldContain("builder.HasMany(item => item.Variants)");
-        variantConfiguration.ShouldContain(".HasForeignKey(item => item.ProductId)");
-        variantConfiguration.ShouldContain(".AutoInclude();");
         variantConfiguration.ShouldContain("IEntityTypeConfiguration<ProductVariant>");
+        variantConfiguration.ShouldNotContain("RelationshipConfiguration");
+        variantConfiguration.ShouldNotContain("HasMany(");
+        variantConfiguration.ShouldNotContain("AutoInclude(");
+        variantConfiguration.ShouldNotContain("using DomainAggregate");
         variantConfiguration.ShouldContain("builder.HasKey(item => new { item.ProductId, item.Id });");
         variantConfiguration.ShouldContain("ProductSku.Create(value).Value");
         variantConfiguration.ShouldContain("builder.ComplexProperty(");
@@ -210,6 +215,37 @@ public sealed class GenerationTests
 
         string ReadGenerated(string name) =>
             backend.Read(files.Single(file => Path.GetFileName(file.Path) == name).Path);
+    }
+
+    [Theory(DisplayName = "Generate aggregate relationships for planned and existing child configurations")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AddsAggregateRelationshipForChildConfiguration(bool existingChildConfiguration)
+    {
+        using var backend = new ScratchBackend();
+        var aggregate = ScratchBackend.Job("Configuration");
+        var child = ScratchBackend.Job("ChildConfiguration");
+
+        IReadOnlyList<GeneratedFile> files;
+        if (existingChildConfiguration)
+        {
+            var childFiles = await backend.RunAsync(child);
+            Path.GetFileName(childFiles.Single().Path).ShouldBe("ProductVariantConfiguration.cs");
+            files = await backend.RunAsync(aggregate);
+            files.Count.ShouldBe(1);
+        }
+        else
+        {
+            aggregate["models"]![0]!.AsObject().Remove("children");
+            files = await backend.RunAsync(aggregate, child);
+            files.Count.ShouldBe(2);
+        }
+
+        var configuration = files.Single(file => Path.GetFileName(file.Path) == "ProductConfiguration.cs");
+        var source = backend.Read(configuration.Path);
+        source.ShouldContain("builder.HasMany(item => item.Variants)");
+        source.ShouldContain(".HasForeignKey(item => item.ProductId)");
+        source.ShouldContain(".AutoInclude();");
     }
 
     [Fact(DisplayName = "Reject an optional EF complex property with no required component")]
@@ -460,10 +496,10 @@ public sealed class GenerationTests
         await backend.BuildLayerAsync("Infrastructure");
     }
 
-    [Theory(DisplayName = "Choose the aggregate reference for EF child configuration from both domain namespaces")]
+    [Theory(DisplayName = "Resolve key types from both domain namespaces in a standalone child configuration")]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task UsesParentAggregateTypeInChildConfiguration(bool hasConflictingType)
+    public async Task UsesParentKeyTypeInChildConfiguration(bool hasConflictingType)
     {
         using var backend = new ScratchBackend();
         const string warehouse = ScratchBackend.DomainDirectory + "/Warehouses/Warehouse.cs";
@@ -499,9 +535,9 @@ public sealed class GenerationTests
         var configuration = backend.Read(files.Single().Path);
         configuration.ShouldNotContain("using DomainAggregate");
         configuration.ShouldContain($"using {parentDomain};");
-        configuration.ShouldContain("IEntityTypeConfiguration<Warehouse>");
+        configuration.ShouldNotContain("IEntityTypeConfiguration<Warehouse>");
         configuration.ShouldContain("IEntityTypeConfiguration<ProductVariant>");
-        configuration.ShouldContain("HasForeignKey(item => item.OwnerId)");
+        configuration.ShouldContain("builder.Property(item => item.OwnerId)");
         configuration.ShouldContain("WarehouseId.Create(value).Value");
         if (hasConflictingType)
         {

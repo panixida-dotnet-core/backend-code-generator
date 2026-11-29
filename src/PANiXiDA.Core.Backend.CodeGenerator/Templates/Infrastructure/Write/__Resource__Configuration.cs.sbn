@@ -8,23 +8,7 @@ namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.aggreg
 {{ end }}{{ if configuration.imports.size > 0 && configuration.aliases.size > 0 }}
 {{ end }}{{ for alias in configuration.aliases }}using {{ alias }};
 {{ end }}
-{{ if model.child }}{{ foreign_key = csharp_argument model.child.foreign_key false }}internal sealed class {{ model.resource }}RelationshipConfiguration
-    : IEntityTypeConfiguration<{{ aggregate_type }}>
-{
-    public void Configure(EntityTypeBuilder<{{ aggregate_type }}> builder)
-    {
-        builder.HasMany(item => item.{{ model.child.collection }})
-            .WithOne()
-            .HasForeignKey(item => item.{{ foreign_key }})
-            .OnDelete(DeleteBehavior.Cascade);
-
-        builder.Navigation(item => item.{{ model.child.collection }})
-            .UsePropertyAccessMode(PropertyAccessMode.Field)
-            .AutoInclude();
-    }
-}
-
-internal sealed class {{ model.resource }}Configuration
+{{ if model.child }}{{ foreign_key = csharp_argument model.child.foreign_key false }}internal sealed class {{ model.resource }}Configuration
     : IEntityTypeConfiguration<{{ configuration.entity_type }}>
 {
     public void Configure(EntityTypeBuilder<{{ configuration.entity_type }}> builder)
@@ -67,5 +51,14 @@ internal sealed class {{ model.resource }}Configuration
                     {{ domain_type }}.Create(value).Value)
 {{ end }}{{ if field.has_max_length }}            .HasMaxLength({{ domain_type }}.MaxLength)
 {{ end }}            .IsRequired({{ if field.optional }}required: false{{ end }});
-{{ end }}{{ end }}    }
+{{ end }}{{ end }}{{ for relationship in model.child_relationships }}{{ collection = csharp_argument relationship.child.collection false }}
+        builder.HasMany(item => item.{{ collection }})
+            .WithOne()
+            .HasForeignKey(item => item.{{ csharp_argument relationship.child.foreign_key false }})
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(item => item.{{ collection }})
+            .UsePropertyAccessMode(PropertyAccessMode.Field)
+            .AutoInclude();
+{{ end }}    }
 }
