@@ -23,6 +23,12 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
     private const string ChildEndpointsArtifactName = ChildArtifactPrefix + EndpointsArtifactName;
     private const string ChildReadRepositoryName = "ChildReadRepository";
 
+    private static readonly HashSet<string> s_storageArtifacts =
+    [
+        "Configuration", "ChildConfiguration", "ReadDbModel", "ChildReadDbModel",
+        "DetailsReadModelMapper", "ChildDetailsReadModelMapper", "ListItemReadModelMapper", "ChildListItemReadModelMapper"
+    ];
+
     private readonly Dictionary<string, TemplateArtifact> _catalog = LoadCatalog(EmbeddedTemplates.Paths);
     private readonly Dictionary<string, Template> _parsedTemplates = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (Assembly Assembly, AssemblyLoadContext Context)> _domains =
@@ -374,23 +380,14 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         var templatePath = job.Templates?.TryGetValue(artifact.Name, out var overridePath) == true
             ? repository.ResolvePath(overridePath, repository.TemplateBaseDirectory)
             : artifact.SourcePath;
-        if (templatePath == artifact.SourcePath)
+        if (templatePath == artifact.SourcePath && s_storageArtifacts.Contains(artifact.Name))
         {
-            ValidateStorageMapping(artifact, model!);
+            StorageComponent.Validate(model!.Fields);
         }
 
         var partials = new PartialTemplateLoader(repository, job.Templates);
         var source = Render(templatePath, model, parsedTemplates, partials);
         return new OutputChange(path, previous, Encoding.UTF8.GetBytes(source));
-    }
-
-    private static void ValidateStorageMapping(TemplateArtifact artifact, ResourceModel model)
-    {
-        if (artifact.Name is "Configuration" or "ChildConfiguration" or "ReadDbModel" or "ChildReadDbModel"
-            or "DetailsReadModelMapper" or "ChildDetailsReadModelMapper" or "ListItemReadModelMapper" or "ChildListItemReadModelMapper")
-        {
-            StorageComponent.Validate(model.Fields);
-        }
     }
 
     private static string Render(
