@@ -246,7 +246,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         };
     }
 
-    private IEnumerable<PlannedArtifact> GetChildArtifacts(PlannedArtifact output, string artifactName)
+    private Dictionary<ResourceTarget, PlannedArtifact>.ValueCollection GetChildArtifacts(PlannedArtifact output, string artifactName)
     {
         var artifact = _catalog[artifactName];
         var children = _outputs
