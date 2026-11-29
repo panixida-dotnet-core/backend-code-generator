@@ -22,6 +22,9 @@ internal sealed record ResourceModel(
 
     private static readonly string[] s_readLocals = ["query", "cancellationToken"];
 
+    private static readonly string[] s_readRepositoryLocals =
+        ["dbContext", "query", "id", "parentId", "filter", "paginationParameters", "sortingParameters", "cancellationToken"];
+
     public string AggregateFeature => Child?.ParentFeature ?? Feature;
 
     public string AggregateDomain => Child?.ParentDomain ?? Domain;
@@ -33,6 +36,7 @@ internal sealed record ResourceModel(
     public string ReadRepositoryParameter => GetReadRepositoryParameter(Feature);
 
     public string AggregateReadRepositoryParameter => GetReadRepositoryParameter(AggregateFeature);
+    public string ReadRepositoryLambdaParameter => GetVariable(Resource, "Row", s_readRepositoryLocals, isAsync: false);
 
     public string WriteRepositoryParameter =>
         char.ToLowerInvariant(AggregateFeature[0]) + AggregateFeature[1..] + "Repository";
@@ -97,7 +101,7 @@ internal sealed record ResourceModel(
                 component.Name, component.Type, component.Optional, null, null, false))
             : [item])];
 
-    private static string GetVariable(string domainName, string suffix, IEnumerable<string> reserved)
+    private static string GetVariable(string domainName, string suffix, IEnumerable<string> reserved, bool isAsync = true)
     {
         var name = char.ToLowerInvariant(domainName[0]) + domainName[1..];
         var candidate = name;
@@ -108,6 +112,6 @@ internal sealed record ResourceModel(
             index++;
         }
 
-        return CSharpIdentifier.Escape(candidate, isAsync: true);
+        return CSharpIdentifier.Escape(candidate, isAsync);
     }
 }

@@ -123,9 +123,10 @@ public sealed class GenerationTests
         var variantRepository = ReadGenerated("ProductVariantsReadRepository.cs");
         variantRepository.ShouldContain("EfReadRepository<ModuleReadDbContext, Guid, ProductVariantReadDbModel>(dbContext)");
         variantRepository.ShouldContain("ProductVariantDetailsReadModelMapper.ProjectTo(query)");
-        variantRepository.ShouldContain("Query.Where(item => item.ProductId == parentId && item.Id == id)");
+        variantRepository.ShouldContain(
+            "Query.Where(productVariant =>\n            productVariant.ProductId == parentId && productVariant.Id == id)");
         variantRepository.ShouldContain(".FirstOrDefaultAsync(cancellationToken)");
-        variantRepository.ShouldContain("Query.Where(item => item.ProductId == parentId)");
+        variantRepository.ShouldContain("Query.Where(productVariant => productVariant.ProductId == parentId)");
         variantRepository.ShouldContain("GetPagedResultAsync<");
         variantRepository.ShouldContain("ProductVariantListItemReadModelSorting>(");
         variantRepository.ShouldNotContain("_readDbContext");
@@ -182,17 +183,18 @@ public sealed class GenerationTests
             StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("filter: query.Filter,", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("ApplyFilter(Query, filter)", StringComparison.Ordinal)
-            && source.Contains("matchExpression: item.Name", StringComparison.Ordinal)
+            && source.Contains("matchExpression: product.Name", StringComparison.Ordinal)
             && source.Contains("pattern:", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("query = ApplyFilter(query, filter);", StringComparison.Ordinal)
-            && source.Contains("matchExpression: item.Sku", StringComparison.Ordinal)
+            && source.Contains("matchExpression: productVariant.Sku", StringComparison.Ordinal)
             && !source.Contains("Variants = parent.Variants", StringComparison.Ordinal));
         var productsRepository = ReadGenerated("ProductsReadRepository.cs");
-        productsRepository.ShouldNotContain("matchExpression: item.Kind");
+        productsRepository.ShouldNotContain("matchExpression: product.Kind");
+        productsRepository.ShouldContain("query = query.Where(product =>");
+        variantRepository.ShouldContain("query = query.Where(productVariant =>");
         foreach (var repository in new[] { productsRepository, variantRepository })
         {
             repository.ShouldContain("if (!string.IsNullOrWhiteSpace(filter.Search))");
-            repository.ShouldContain("query = query.Where(item =>");
             repository.ShouldContain("pattern: $\"%{filter.Search.Trim()}%\"");
             repository.ShouldNotContain("containsPatternCharacters");
         }
@@ -417,7 +419,8 @@ public sealed class GenerationTests
             """.ReplaceLineEndings("\n"));
         source.ShouldNotContain("ReadDbModelConfiguration");
         var repository = files.Single(file => Path.GetFileName(file.Path) == "ProductVariantsReadRepository.cs");
-        backend.Read(repository.Path).ShouldContain(".Where(item => item.OwnerId == parentId && item.Id == id)");
+        backend.Read(repository.Path).ShouldContain(
+            "Query.Where(productVariant =>\n            productVariant.OwnerId == parentId && productVariant.Id == id)");
         await backend.RunLayerAsync("Infrastructure", backend.Read("tools/Generator/VerifyChildReadMapping.cs"));
     }
 

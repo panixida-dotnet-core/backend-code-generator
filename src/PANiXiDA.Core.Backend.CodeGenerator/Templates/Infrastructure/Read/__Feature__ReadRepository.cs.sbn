@@ -1,3 +1,4 @@
+{{ entity_parameter = model.read_repository_lambda_parameter -}}
 {{ if model.child && model.has_details_read_model || model.has_search_filter }}using Microsoft.EntityFrameworkCore;
 
 {{ end }}using {{ model.module }}.Application.{{ model.read_feature }}.Abstractions;
@@ -20,7 +21,8 @@ public sealed class {{ model.feature }}ReadRepository({{ model.module_name }}Rea
 {{ end }}        Guid id,
         CancellationToken cancellationToken)
     {
-{{ if model.child }}        var query = Query.Where(item => item.{{ csharp_argument model.child.foreign_key false }} == parentId && item.Id == id);
+{{ if model.child }}        var query = Query.Where({{ entity_parameter }} =>
+            {{ entity_parameter }}.{{ csharp_argument model.child.foreign_key false }} == parentId && {{ entity_parameter }}.Id == id);
 
         return {{ model.resource }}DetailsReadModelMapper.ProjectTo(query)
             .FirstOrDefaultAsync(cancellationToken);
@@ -36,7 +38,7 @@ public sealed class {{ model.feature }}ReadRepository({{ model.module_name }}Rea
         SortingParameters sortingParameters,
         CancellationToken cancellationToken)
     {
-{{ if model.child }}        var query = Query.Where(item => item.{{ csharp_argument model.child.foreign_key false }} == parentId);
+{{ if model.child }}        var query = Query.Where({{ entity_parameter }} => {{ entity_parameter }}.{{ csharp_argument model.child.foreign_key false }} == parentId);
 {{ if model.has_search_filter }}        query = ApplyFilter(query, filter);
 {{ end }}
 {{ else if model.has_search_filter }}        var query = ApplyFilter(Query, filter);
@@ -57,7 +59,7 @@ public sealed class {{ model.feature }}ReadRepository({{ model.module_name }}Rea
     {
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
-            query = query.Where(item =>
+            query = query.Where({{ entity_parameter }} =>
 {{ indent = "                "
    include "SearchPredicate.sbn" }});
         }

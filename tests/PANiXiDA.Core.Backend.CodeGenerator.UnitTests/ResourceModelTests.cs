@@ -136,6 +136,24 @@ public sealed class ResourceModelTests
         (readModel with { Resource = "Await" }).DetailsVariable.ShouldBe("@await");
     }
 
+    [Theory(DisplayName = "Use legal read repository lambda parameters without shadowing local names")]
+    [InlineData("DbContext", "dbContextRow1")]
+    [InlineData("Query", "queryRow1")]
+    [InlineData("Filter", "filterRow1")]
+    [InlineData("ParentId", "parentIdRow1")]
+    [InlineData("String", "@string")]
+    [InlineData("Await", "await")]
+    public void AvoidsReadRepositoryLambdaParameterCollisions(string resource, string expected)
+    {
+        var target = Target(nameof(ValidRoot));
+        var model = ResourceModelFactory.Create(typeof(ValidRoot).Assembly, target, Settings(target)) with
+        {
+            Resource = resource
+        };
+
+        model.ReadRepositoryLambdaParameter.ShouldBe(expected);
+    }
+
     [Fact(DisplayName = "Resolve an unambiguous readable, non-nullable CLR parent key by its type")]
     public void FindsParentForeignKey()
     {

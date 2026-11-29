@@ -67,11 +67,11 @@ public sealed partial class ReadRepositoryTests
         {
             var productRepository = repositories.Single(file => Path.GetFileName(file.Path) == "ProductsReadRepository.cs");
             var productSource = backend.Read(productRepository.Path);
-            productSource.ShouldContain("matchExpression: item.Kind");
-            productSource.ShouldContain("matchExpression: item.Description ?? string.Empty");
+            productSource.ShouldContain("matchExpression: product.Kind");
+            productSource.ShouldContain("matchExpression: product.Description ?? string.Empty");
             productSource.ShouldContain("|| EF.Functions.ILike(");
-            productSource.ShouldNotContain("matchExpression: item.Name");
-            backend.Read(repository.Path).ShouldContain("matchExpression: item.Sku");
+            productSource.ShouldNotContain("matchExpression: product.Name");
+            backend.Read(repository.Path).ShouldContain("matchExpression: productVariant.Sku");
             var childList = files.Single(file => Path.GetFileName(file.Path) == "ProductVariantListItemReadModel.cs");
             backend.Read(childList.Path).ShouldNotContain("Sku");
         }
