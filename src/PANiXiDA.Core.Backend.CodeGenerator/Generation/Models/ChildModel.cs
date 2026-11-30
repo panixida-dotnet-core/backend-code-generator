@@ -1,3 +1,5 @@
+using PANiXiDA.Core.Backend.CodeGenerator.Generation.Domain;
+
 namespace PANiXiDA.Core.Backend.CodeGenerator.Generation.Models;
 
 internal sealed record ChildModel(
@@ -16,5 +18,5 @@ internal sealed record ChildModel(
     string? DeleteMethod)
 {
     public bool RequiresReadForeignKeyMapping =>
-        !string.Equals(ForeignKey, ReadNavigation + "Id", StringComparison.OrdinalIgnoreCase);
+        !string.Equals(ForeignKey, ReadNavigation + DomainTypeInspector.IdPropertyName, StringComparison.OrdinalIgnoreCase);
 }

@@ -9,7 +9,8 @@ internal static class WriteAggregateNaming
     private static readonly HashSet<string> s_persistenceNamespaces =
     [
         ModuleLayer.Domain, ModuleLayer.Application, ModuleLayer.Infrastructure,
-        "Persistence", "Core", "DependencyInjection", "Features", "Read", "Write"
+        ModuleFolder.Persistence, "Core", "DependencyInjection", ModuleFolder.Features,
+        ModuleFolder.Read, ModuleFolder.Write
     ];
 
     private static readonly HashSet<string?> s_sdkUsingNamespaces =

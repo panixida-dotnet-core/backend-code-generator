@@ -67,8 +67,9 @@ internal sealed record ResourceTarget(DomainProject Project, string Feature, str
         return layer switch
         {
             ModuleLayer.Application => Path.Combine(projectDirectory, Feature),
-            ModuleLayer.Infrastructure => Path.Combine(projectDirectory, "Persistence", "Features", Feature),
-            ModuleLayer.Presentation => Path.Combine(projectDirectory, "Features", Feature),
+            ModuleLayer.Infrastructure => Path.Combine(
+                projectDirectory, ModuleFolder.Persistence, ModuleFolder.Features, Feature),
+            ModuleLayer.Presentation => Path.Combine(projectDirectory, ModuleFolder.Features, Feature),
             _ => throw new InvalidOperationException($"Unknown template layer '{layer}'.")
         };
     }

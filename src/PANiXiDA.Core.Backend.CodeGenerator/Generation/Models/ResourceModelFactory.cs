@@ -8,6 +8,8 @@ namespace PANiXiDA.Core.Backend.CodeGenerator.Generation.Models;
 
 internal static class ResourceModelFactory
 {
+    private const string ParentIdPropertyName = "Parent" + DomainTypeInspector.IdPropertyName;
+
     internal static ResourceModel Create(
         Assembly domainAssembly,
         ResourceTarget target,
@@ -63,10 +65,10 @@ internal static class ResourceModelFactory
         var nullability = new NullabilityInfoContext();
         var foreignKey = DomainTypeInspector.FindParentForeignKey(entity, parentId, nullability);
         var fields = CodeFieldFactory.GetFields(entity, nullability, excludeProperty: foreignKey);
-        if (fields.Any(field => field.Name == "ParentId"))
+        if (fields.Any(field => field.Name == ParentIdPropertyName))
         {
             throw new InvalidOperationException(
-                $"'{entity.FullName}.ParentId' is reserved for the generated association.");
+                $"'{entity.FullName}.{ParentIdPropertyName}' is reserved for the generated association.");
         }
 
         var create = GetChildOperation(aggregate, settings.CreateMethod, id, artifacts, "ChildCreate");
@@ -79,7 +81,7 @@ internal static class ResourceModelFactory
             CodeFieldFactory.BindParameters(delete, [], nullability, id);
         }
 
-        var routeId = char.ToLowerInvariant(parent.Resource[0]) + parent.Resource[1..] + "Id";
+        var routeId = char.ToLowerInvariant(parent.Resource[0]) + parent.Resource[1..] + DomainTypeInspector.IdPropertyName;
         var child = new ChildModel(
             parent.Domain,
             parent.Feature,
@@ -150,8 +152,10 @@ internal static class ResourceModelFactory
             id.Name,
             route,
             fields.All,
-            FieldComponentNames.BindCommands(fields.Create, child is null ? [] : ["ParentId"]),
-            FieldComponentNames.BindCommands(fields.Update, child is null ? ["Id"] : ["Id", "ParentId"]),
+            FieldComponentNames.BindCommands(fields.Create, child is null ? [] : [ParentIdPropertyName]),
+            FieldComponentNames.BindCommands(fields.Update, child is null
+                ? [DomainTypeInspector.IdPropertyName]
+                : [DomainTypeInspector.IdPropertyName, ParentIdPropertyName]),
             FieldComponentNames.BindRead(CodeFieldFactory.SelectProjection(projections.Details, readableFields, "detailsFields")),
             FieldComponentNames.BindRead(CodeFieldFactory.SelectProjection(projections.List, readableFields, "listFields")),
             child)

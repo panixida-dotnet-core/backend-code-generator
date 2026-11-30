@@ -32,7 +32,8 @@ internal sealed record WriteHandlerTypes(
             .Concat(
             [
                 ModuleLayer.Domain, ModuleLayer.Application, ModuleLayer.Infrastructure, ModuleLayer.Presentation,
-                model.Feature, model.AggregateFeature, "Read", "Write", "Create", "Update", "Delete"
+                model.Feature, model.AggregateFeature,
+                ModuleFolder.Read, ModuleFolder.Write, "Create", "Update", "Delete"
             ])
             .Append($"{operation}{model.Resource}Handler")
             .Append($"{operation}{model.Resource}Command");
