@@ -36,7 +36,16 @@ internal sealed record ResourceModel(
     public string ReadRepositoryParameter => GetReadRepositoryParameter(Feature);
 
     public string AggregateReadRepositoryParameter => GetReadRepositoryParameter(AggregateFeature);
-    public string ReadRepositoryLambdaParameter => GetVariable(Resource, "Row", s_readRepositoryLocals, isAsync: false);
+    public string ReadRepositoryLambdaParameter
+    {
+        get
+        {
+            var name = char.ToLowerInvariant(Resource[0]) + Resource[1..];
+            return CSharpIdentifier.Escape(
+                s_readRepositoryLocals.Contains(name, StringComparer.Ordinal) ? name + "Row" : name,
+                isAsync: false);
+        }
+    }
 
     public string WriteRepositoryParameter =>
         char.ToLowerInvariant(AggregateFeature[0]) + AggregateFeature[1..] + "Repository";
@@ -101,7 +110,7 @@ internal sealed record ResourceModel(
                 component.Name, component.Type, component.Optional, null, null, false))
             : [item])];
 
-    private static string GetVariable(string domainName, string suffix, IEnumerable<string> reserved, bool isAsync = true)
+    private static string GetVariable(string domainName, string suffix, IEnumerable<string> reserved)
     {
         var name = char.ToLowerInvariant(domainName[0]) + domainName[1..];
         var candidate = name;
@@ -112,6 +121,6 @@ internal sealed record ResourceModel(
             index++;
         }
 
-        return CSharpIdentifier.Escape(candidate, isAsync);
+        return CSharpIdentifier.Escape(candidate, isAsync: true);
     }
 }

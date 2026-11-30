@@ -137,10 +137,10 @@ public sealed class ResourceModelTests
     }
 
     [Theory(DisplayName = "Use legal read repository lambda parameters without shadowing local names")]
-    [InlineData("DbContext", "dbContextRow1")]
-    [InlineData("Query", "queryRow1")]
-    [InlineData("Filter", "filterRow1")]
-    [InlineData("ParentId", "parentIdRow1")]
+    [InlineData("DbContext", "dbContextRow")]
+    [InlineData("Query", "queryRow")]
+    [InlineData("Filter", "filterRow")]
+    [InlineData("ParentId", "parentIdRow")]
     [InlineData("String", "@string")]
     [InlineData("Await", "await")]
     public void AvoidsReadRepositoryLambdaParameterCollisions(string resource, string expected)
