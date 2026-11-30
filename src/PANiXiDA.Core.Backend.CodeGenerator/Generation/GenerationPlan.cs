@@ -399,30 +399,39 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         var templatePath = job.Templates?.TryGetValue(artifact.Name, out var overridePath) == true
             ? repository.ResolvePath(overridePath, repository.TemplateBaseDirectory)
             : artifact.SourcePath;
-        if (templatePath == artifact.SourcePath && artifact.Name == "ChildReadRepository"
-            && (model!.HasDetailsReadModel || model.HasListItemReadModel))
+        if (templatePath == artifact.SourcePath)
         {
-            ValidateChildForeignKey(model);
-        }
-
-        if (templatePath == artifact.SourcePath && s_storageArtifacts.Contains(artifact.Name))
-        {
-            if (artifact.Name is ChildConfigurationName or ChildReadDbModelName)
-            {
-                ValidateChildForeignKey(model!);
-            }
-
-            foreach (var relationship in model!.ChildRelationships)
-            {
-                ValidateChildForeignKey(relationship);
-            }
-
-            StorageComponent.Validate(model.Fields, model.Child?.ForeignKey);
+            ValidateBuiltInArtifact(artifact.Name, model!);
         }
 
         var partials = new PartialTemplateLoader(repository, job.Templates);
         var source = Render(templatePath, model, parsedTemplates, partials);
         return new OutputChange(path, previous, Encoding.UTF8.GetBytes(source));
+    }
+
+    private static void ValidateBuiltInArtifact(string name, ResourceModel model)
+    {
+        if (name == "ChildReadRepository" && (model.HasDetailsReadModel || model.HasListItemReadModel))
+        {
+            ValidateChildForeignKey(model);
+        }
+
+        if (!s_storageArtifacts.Contains(name))
+        {
+            return;
+        }
+
+        if (name is ChildConfigurationName or ChildReadDbModelName)
+        {
+            ValidateChildForeignKey(model);
+        }
+
+        foreach (var relationship in model.ChildRelationships)
+        {
+            ValidateChildForeignKey(relationship);
+        }
+
+        StorageComponent.Validate(model.Fields, model.Child?.ForeignKey);
     }
 
     private static void ValidateChildForeignKey(ResourceModel model)
