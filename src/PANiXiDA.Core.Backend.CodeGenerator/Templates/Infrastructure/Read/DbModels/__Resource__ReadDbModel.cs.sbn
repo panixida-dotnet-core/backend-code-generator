@@ -1,0 +1,21 @@
+{{ if model.child && model.child.requires_read_foreign_key_mapping }}using System.ComponentModel.DataAnnotations.Schema;
+
+{{ end }}namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_feature }}.Read.DbModels;
+
+{{ if model.child }}public sealed class {{ model.resource }}ReadDbModel : ReadDbModel<Guid>
+{{ else }}public sealed class {{ model.resource }}ReadDbModel : AuditableReadDbModel<Guid>
+{{ end }}{
+{{ scalars = model.read_db_scalar_fields
+   collections = model.primitive_collections
+   foreign_key = model.child ? (csharp_argument model.child.foreign_key false) : null
+}}{{ if model.child }}    public Guid {{ foreign_key }} { get; set; }
+{{ end }}{{ for field in scalars }}{{ if field.composite }}{{ for component in field.storage_components }}    public {{ component.read_type }} {{ component.property_name }} { get; set; }{{ if component.required_string }} = string.Empty;{{ end }}
+{{ end }}{{ else }}    public {{ field.type }} {{ field.name }} { get; set; }{{ if field.required_string }} = string.Empty;{{ end }}
+{{ end }}{{ end }}{{ if collections.size > 0 }}{{ if model.child || scalars.size > 0 }}
+{{ end }}{{ for field in collections }}    public {{ field.type }} {{ field.name }} { get; set; }{{ if !field.optional }} = [];{{ end }}
+{{ end }}{{ end }}{{ if model.child }}
+{{ if model.child.requires_read_foreign_key_mapping }}    [ForeignKey(nameof({{ foreign_key }}))]
+{{ end }}    public {{ model.child.parent_resource }}ReadDbModel? {{ csharp_argument model.child.read_navigation false }} { get; set; }
+{{ end }}{{ if model.child_read_db_models.size > 0 }}{{ if model.child || model.fields.size > 0 }}
+{{ end }}{{ for child in model.child_read_db_models }}    public ICollection<{{ child.resource }}ReadDbModel> {{ csharp_argument child.child.collection false }} { get; set; } = [];
+{{ end }}{{ end }}}

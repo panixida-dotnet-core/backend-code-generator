@@ -1,0 +1,4 @@
+{{ for field in model.search_fields }}{{ indent }}{{ if !for.first }}|| {{ end }}EF.Functions.ILike(
+{{ indent }}    matchExpression: {{ entity_parameter }}.{{ field.name }}{{ if field.optional }} ?? string.Empty{{ end }},
+{{ indent }}    pattern: $"%{filter.Search.Trim()}%"){{ if !for.last }}
+{{ end }}{{ end -}}

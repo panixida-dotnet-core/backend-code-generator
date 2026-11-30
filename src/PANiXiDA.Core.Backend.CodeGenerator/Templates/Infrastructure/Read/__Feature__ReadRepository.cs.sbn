@@ -1,0 +1,69 @@
+{{ entity_parameter = model.read_repository_lambda_parameter -}}
+{{ if model.child && model.has_details_read_model || model.has_search_filter }}using Microsoft.EntityFrameworkCore;
+
+{{ end }}using {{ model.module }}.Application.{{ model.read_feature }}.Abstractions;
+{{ if model.has_search_filter }}using {{ model.module }}.Application.{{ model.feature }}.Common.Filters;
+{{ end }}{{ if model.has_details_read_model }}using {{ model.module }}.Application.{{ model.read_feature }}.Read.GetDetails;
+{{ end }}{{ if model.has_list_item_read_model }}using {{ model.module }}.Application.{{ model.read_feature }}.Read.GetList;
+{{ end }}using {{ model.module }}.Infrastructure.Persistence.Core;
+using {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_feature }}.Read.DbModels;
+{{ if model.has_details_read_model }}using {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_feature }}.Read.GetDetails;
+{{ end }}{{ if model.has_list_item_read_model }}using {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_feature }}.Read.GetList;
+{{ end }}
+namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_feature }}.Read;
+
+public sealed class {{ model.feature }}ReadRepository({{ model.module_name }}ReadDbContext dbContext) :
+    EfReadRepository<{{ model.module_name }}ReadDbContext, Guid, {{ model.resource }}ReadDbModel>(dbContext),
+    I{{ model.feature }}ReadRepository
+{
+{{ if model.has_details_read_model }}    public Task<{{ model.resource }}DetailsReadModel?> GetByIdAsync(
+{{ if model.child }}        Guid parentId,
+{{ end }}        Guid id,
+        CancellationToken cancellationToken)
+    {
+{{ if model.child }}        var query = Query.Where({{ entity_parameter }} =>
+            {{ entity_parameter }}.{{ csharp_argument model.child.foreign_key false }} == parentId && {{ entity_parameter }}.Id == id);
+
+        return {{ model.resource }}DetailsReadModelMapper.ProjectTo(query)
+            .FirstOrDefaultAsync(cancellationToken);
+{{ else }}        return GetByIdAsync<{{ model.resource }}DetailsReadModel, {{ model.resource }}DetailsReadModelMapper>(
+            id,
+            cancellationToken);
+{{ end }}    }
+{{ end }}{{ if model.has_list_item_read_model }}{{ if model.has_details_read_model }}
+{{ end }}    public Task<PaginationResult<{{ model.resource }}ListItemReadModel>> GetPagedListAsync(
+{{ if model.child }}        Guid parentId,
+{{ end }}{{ if model.has_search_filter }}        {{ model.feature }}Filter filter,
+{{ end }}        PaginationParameters paginationParameters,
+        SortingParameters sortingParameters,
+        CancellationToken cancellationToken)
+    {
+{{ if model.child }}        var query = Query.Where({{ entity_parameter }} => {{ entity_parameter }}.{{ csharp_argument model.child.foreign_key false }} == parentId);
+{{ if model.has_search_filter }}        query = ApplyFilter(query, filter);
+{{ end }}
+{{ else if model.has_search_filter }}        var query = ApplyFilter(Query, filter);
+
+{{ end }}        return GetPagedResultAsync<
+            {{ model.resource }}ListItemReadModel,
+            {{ model.resource }}ListItemReadModelMapper,
+            {{ model.resource }}ListItemReadModelSorting>(
+                query: {{ if model.child || model.has_search_filter }}query{{ else }}Query{{ end }},
+                paginationParameters: paginationParameters,
+                sortingParameters: sortingParameters,
+                cancellationToken: cancellationToken);
+    }
+{{ end }}{{ if model.has_search_filter }}
+    private static IQueryable<{{ model.resource }}ReadDbModel> ApplyFilter(
+        IQueryable<{{ model.resource }}ReadDbModel> query,
+        {{ model.feature }}Filter filter)
+    {
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            query = query.Where({{ entity_parameter }} =>
+{{ indent = "                "
+   include "SearchPredicate.sbn" }});
+        }
+
+        return query;
+    }
+{{ end }}}

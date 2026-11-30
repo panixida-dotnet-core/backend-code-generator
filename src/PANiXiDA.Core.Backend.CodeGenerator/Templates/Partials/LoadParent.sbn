@@ -1,0 +1,9 @@
+        var {{ model.aggregate_variable }} = await {{ model.write_repository_parameter }}.GetByIdAsync(
+            parentIdResult.Value,
+            cancellationToken);
+
+        if ({{ model.aggregate_variable }} is null)
+        {
+            return {{ failure }}(
+                Error.NotFound($"{{ model.child.parent_resource }} with id '{command.ParentId}' was not found."));
+        }

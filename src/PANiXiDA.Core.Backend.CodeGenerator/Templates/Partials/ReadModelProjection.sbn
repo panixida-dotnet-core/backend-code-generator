@@ -1,0 +1,7 @@
+{{ source_type = model.resource + "ReadDbModel" }}    public static partial IQueryable<{{ read_model_type }}> ProjectTo(
+        IQueryable<{{ source_type }}> query);{{ "\n\n" -}}
+{{ for field in fields }}{{ for component in field.read_components }}{{ if component.source_name != component.name }}    [MapProperty(
+        nameof({{ source_type }}.{{ component.source_name }}),
+        nameof({{ read_model_type }}.{{ component.name }}))]
+{{ end }}{{ end }}{{ end }}    private static partial {{ read_model_type }} ToReadModel(
+        {{ source_type }} {{ model.details_variable }});

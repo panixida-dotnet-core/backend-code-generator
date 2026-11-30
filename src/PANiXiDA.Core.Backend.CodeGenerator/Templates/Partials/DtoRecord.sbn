@@ -1,0 +1,7 @@
+{{ with_parent = model.child && (string.starts_with contract " : ICommand") -}}
+{{ access }} sealed record {{ dto_name }}({{ if fields.size > 0 }}
+{{ if with_parent }}    Guid ParentId,
+{{ end }}{{ if with_id }}    Guid Id,
+{{ end }}{{ for item in fields }}{{ last_field = for.last }}{{ if item.composite }}{{ for component in item.read_components }}    {{ component.type }} {{ component.name }}{{ if !for.last || !last_field }},
+{{ end }}{{ end }}{{ else }}    {{ item.type }} {{ item.name }}{{ if !last_field }},
+{{ end }}{{ end }}{{ end }}{{ else }}{{ if with_parent }}Guid ParentId{{ if with_id }}, {{ end }}{{ end }}{{ if with_id }}Guid Id{{ end }}{{ end }}){{ contract }};

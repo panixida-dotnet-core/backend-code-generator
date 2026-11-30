@@ -1,0 +1,61 @@
+{{ configuration = model.configuration_types
+   aggregate_type = configuration.aggregate_type
+   entity_parameter = configuration_parameter (model.child ? model.child.entity : model.resource) null }}using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+{{ for imported_namespace in configuration.imports }}using {{ imported_namespace }};
+{{ end }}{{ if configuration.imports.size > 0 && configuration.aliases.size > 0 }}
+{{ end }}{{ for alias in configuration.aliases }}using {{ alias }};
+{{ end }}{{ if configuration.imports.size > 0 || configuration.aliases.size > 0 }}
+{{ end }}namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.aggregate_feature }}.Write;
+
+{{ if model.child }}{{ foreign_key = csharp_argument model.child.foreign_key false
+   foreign_key_parameter = configuration_parameter model.child.foreign_key null }}internal sealed class {{ model.resource }}Configuration
+    : IEntityTypeConfiguration<{{ configuration.entity_type }}>
+{
+    public void Configure(EntityTypeBuilder<{{ configuration.entity_type }}> builder)
+{{ else }}internal sealed class {{ model.resource }}Configuration : AuditableEntityConfiguration<{{ aggregate_type }}>
+{
+    protected override void ConfigureEntity(EntityTypeBuilder<{{ aggregate_type }}> builder)
+{{ end }}    {
+        builder.HasKey({{ entity_parameter }} => {{ entity_parameter }}.Id);
+
+        builder.Property({{ entity_parameter }} => {{ entity_parameter }}.Id)
+            .HasConversion(
+                id => id.Value,
+                value => {{ configuration.id_type }}.Create(value).Value)
+            .ValueGeneratedNever();
+{{ if model.child }}
+        builder.Property({{ entity_parameter }} => {{ entity_parameter }}.{{ foreign_key }})
+            .HasConversion(
+                {{ foreign_key_parameter }} => {{ foreign_key_parameter }}.Value,
+                value => {{ configuration.parent_id_type }}.Create(value).Value)
+            .IsRequired();
+{{ end }}{{ for field in model.fields }}{{ field_parameter = configuration_parameter field.name null
+   field_name = csharp_argument field.name false }}{{ if field.composite }}{{ component_parameter = configuration_parameter "component" field_parameter }}
+        builder.ComplexProperty(
+            {{ entity_parameter }} => {{ entity_parameter }}.{{ field_name }},
+            {{ field_parameter }} =>
+            {
+{{ for component in field.storage_components }}                {{ field_parameter }}.Property({{ component_parameter }} => {{ component_parameter }}.{{ csharp_argument component.name false }})
+                    .IsRequired({{ if component.optional }}required: false{{ end }});
+{{ end }}            });
+{{ else if field.value_object }}{{ domain_type = configuration.domain_types[field.value_object] }}
+        builder.Property({{ entity_parameter }} => {{ entity_parameter }}.{{ field_name }})
+            .HasConversion(
+                {{ field_parameter }} => {{ field_parameter }}{{ if field.optional }}!{{ end }}.{{ field.value_member }},
+                value => {{ domain_type }}.Create(value).Value)
+{{ if field.has_max_length }}            .HasMaxLength({{ domain_type }}.MaxLength)
+{{ end }}            .IsRequired({{ if field.optional }}required: false{{ end }});
+{{ end }}{{ end }}{{ for relationship in model.child_relationships }}{{ collection = csharp_argument relationship.child.collection false
+   child_parameter = configuration_parameter relationship.child.entity null }}
+        builder.HasMany({{ entity_parameter }} => {{ entity_parameter }}.{{ collection }})
+            .WithOne()
+            .HasForeignKey({{ child_parameter }} => {{ child_parameter }}.{{ csharp_argument relationship.child.foreign_key false }})
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation({{ entity_parameter }} => {{ entity_parameter }}.{{ collection }})
+            .UsePropertyAccessMode(PropertyAccessMode.Field)
+            .AutoInclude();
+{{ end }}    }
+}

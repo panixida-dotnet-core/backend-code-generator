@@ -1,0 +1,3 @@
+        var {{ item.local_name }}Result = {{ domain_type }}.Create(
+{{ for component in item.command_components }}            {{ csharp_argument component.parameter_name async_handler }}: command.{{ component.name }}{{ if !for.last }},
+{{ end }}{{ end }});
