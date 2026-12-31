@@ -50,8 +50,8 @@ public sealed class {{ model.feature }}ReadRepository({{ model.module_name }}Rea
         CancellationToken cancellationToken)
     {
         var query = Query.Where({{ model.read_repository_lambda_parameter }} => {{ model.read_repository_lambda_parameter }}.Id == parentId);
-        return {{ child.resource }}DetailsReadModelMapper.ProjectTo(query)
-            .FirstOrDefaultAsync({{ entity_parameter }} => {{ entity_parameter }}.Id == id, cancellationToken);
+        return {{ child.resource }}DetailsReadModelMapper.ProjectTo(query, {{ entity_parameter }} => {{ entity_parameter }}.Id == id)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 {{ end }}{{ if child.has_list_item_read_model }}{{ if child.has_details_read_model }}
 {{ end }}    public Task<PaginationResult<{{ child.resource }}ListItemReadModel>> {{ child.list_read_method }}(

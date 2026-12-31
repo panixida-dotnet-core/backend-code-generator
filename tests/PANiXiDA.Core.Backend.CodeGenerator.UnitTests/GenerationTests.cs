@@ -122,9 +122,9 @@ public sealed class GenerationTests
         files.ShouldNotContain(file => Path.GetFileName(file.Path).EndsWith("ProductVariantsReadRepository.cs", StringComparison.Ordinal));
         var repository = ReadGenerated("ProductsReadRepository.cs");
         repository.ShouldContain("EfReadRepository<ModuleReadDbContext, Guid, ProductReadDbModel>(dbContext)");
-        repository.ShouldContain("ProductVariantDetailsReadModelMapper.ProjectTo(query)");
+        repository.ShouldContain("ProductVariantDetailsReadModelMapper.ProjectTo(query, productVariant => productVariant.Id == id)");
         repository.ShouldContain("Query.Where(product => product.Id == parentId)");
-        repository.ShouldContain(".FirstOrDefaultAsync(productVariant => productVariant.Id == id, cancellationToken)");
+        repository.ShouldContain(".FirstOrDefaultAsync(cancellationToken)");
         repository.ShouldContain("ProductVariantListItemReadModelMapper.ProjectTo(query)");
         repository.ShouldContain("ProductVariantListItemReadModelSorting>(");
         repository.ShouldNotContain("LongCountAsync(");
@@ -414,7 +414,7 @@ public sealed class GenerationTests
         source.ShouldNotContain("ReadDbModelConfiguration");
         var repository = files.Single(file => Path.GetFileName(file.Path) == "ProductsReadRepository.cs");
         backend.Read(repository.Path).ShouldContain(
-            "productVariant => productVariant.Id == id, cancellationToken");
+            "productVariant => productVariant.Id == id)");
         await backend.RunLayerAsync("Infrastructure", backend.Read("tools/Generator/VerifyChildReadMapping.cs"));
     }
 

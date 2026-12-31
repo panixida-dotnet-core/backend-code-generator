@@ -1,12 +1,12 @@
 {{ source_type = model.resource + "ReadDbModel" -}}
 {{ if model.child }}    public static IQueryable<{{ read_model_type }}> ProjectTo(IQueryable<{{ model.aggregate_resource }}ReadDbModel> query) =>
         ProjectChildren(query.SelectMany(aggregate => aggregate.{{ csharp_argument model.child.collection false }}));
-{{ if supports_filter }}
+
     internal static IQueryable<{{ read_model_type }}> ProjectTo(
         IQueryable<{{ model.aggregate_resource }}ReadDbModel> query,
         Expression<Func<{{ source_type }}, bool>> predicate) =>
         ProjectChildren(query.SelectMany(aggregate => aggregate.{{ csharp_argument model.child.collection false }}).Where(predicate));
-{{ end }}
+
     private static partial IQueryable<{{ read_model_type }}> ProjectChildren(IQueryable<{{ source_type }}> query);
 {{ else }}    public static partial IQueryable<{{ read_model_type }}> ProjectTo(
         IQueryable<{{ source_type }}> query);

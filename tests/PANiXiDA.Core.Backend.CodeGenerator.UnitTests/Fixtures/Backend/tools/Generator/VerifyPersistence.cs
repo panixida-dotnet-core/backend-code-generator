@@ -68,34 +68,31 @@ Check(variantDetails[0] is { DiscountAmount: 5m, DiscountCurrency: null }, "Vari
 Check(variantDetails[1] is { DiscountAmount: null, DiscountCurrency: null }, "Variant details should preserve an absent discount.");
 
 var productSql = ProductDetailsReadModelMapper.ProjectTo(read.Set<ProductReadDbModel>()).ToQueryString();
-var variantQuery = read.Set<ProductReadDbModel>().Where(variant => variant.ProductId == Guid.Empty);
+var variantQuery = read.Set<ProductReadDbModel>().Where(product => product.Id == Guid.Empty);
 var variantProjection = ProductVariantListItemReadModelMapper.ProjectTo(
-    variantQuery.Where(variant => EF.Functions.ILike(variant.Sku, "%sku%")));
+    variantQuery, variant => EF.Functions.ILike(variant.Sku, "%sku%"));
 var variantSql = ProductVariantListItemReadModelSorting.ApplySorting(
         variantProjection, SortingParameters.Descending("Sku"))
     .Skip(2).Take(2).ToQueryString();
-var variantDetailsSql = ProductVariantDetailsReadModelMapper.ProjectTo(
-        variantQuery.Where(variant => variant.Id == Guid.Empty))
+var variantDetailsSql = ProductVariantDetailsReadModelMapper.ProjectTo(variantQuery, variant => variant.Id == Guid.Empty)
     .Take(1).ToQueryString();
 Check(productSql.Contains("list_price_amount", StringComparison.Ordinal), "The product projection should select its component columns.");
 Check(!productSql.Contains("product_variants", StringComparison.Ordinal), "The product projection should stay flat.");
 Check(variantSql.Contains("discount_amount", StringComparison.Ordinal), "The child projection should select its component columns.");
-Check(variantSql.Contains("FROM product_variants", StringComparison.Ordinal)
+Check(variantSql.Contains("JOIN product_variants", StringComparison.Ordinal)
     && variantSql.Contains("WHERE", StringComparison.Ordinal)
     && variantSql.Contains(".product_id", StringComparison.Ordinal)
     && variantSql.Contains("ILIKE", StringComparison.Ordinal)
     && variantSql.Contains(".sku DESC", StringComparison.Ordinal)
     && variantSql.Contains("LIMIT", StringComparison.Ordinal)
-    && variantSql.Contains("OFFSET", StringComparison.Ordinal)
-    && !variantSql.Contains("JOIN", StringComparison.Ordinal),
-    $"The child list should filter, sort and page without joining the aggregate. {variantSql}");
+    && variantSql.Contains("OFFSET", StringComparison.Ordinal),
+    $"The child list should filter, sort and page within the aggregate's collection. {variantSql}");
 Check(variantDetailsSql.Contains("discount_amount", StringComparison.Ordinal)
-    && variantDetailsSql.Contains("FROM product_variants", StringComparison.Ordinal)
+    && variantDetailsSql.Contains("JOIN product_variants", StringComparison.Ordinal)
     && variantDetailsSql.Contains("WHERE", StringComparison.Ordinal)
     && variantDetailsSql.Contains(".product_id", StringComparison.Ordinal)
-    && variantDetailsSql.Contains("AND", StringComparison.Ordinal)
-    && !variantDetailsSql.Contains("JOIN", StringComparison.Ordinal),
-    $"The child details should filter by parent and child IDs without joining the aggregate. {variantDetailsSql}");
+    && variantDetailsSql.Contains("AND", StringComparison.Ordinal),
+    $"The child details should filter by parent and child IDs. {variantDetailsSql}");
 
 void VerifyReadRepositoryRegistration()
 {

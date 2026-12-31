@@ -12,6 +12,5 @@ internal sealed partial class {{ model.resource }}ListItemReadModelMapper
     : IReadModelMapper<Guid, {{ model.aggregate_resource }}ReadDbModel, {{ model.resource }}ListItemReadModel>
 {
 {{ read_model_type = model.resource + "ListItemReadModel"
-   supports_filter = true
    fields = model.list_fields
    include "ReadModelProjection.sbn" }}}
