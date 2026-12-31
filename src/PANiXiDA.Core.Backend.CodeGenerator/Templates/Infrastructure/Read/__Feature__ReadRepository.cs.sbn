@@ -78,7 +78,7 @@ public sealed class {{ model.feature }}ReadRepository({{ model.module_name }}Rea
                 sortingParameters: sortingParameters,
                 cancellationToken: cancellationToken);
     }
-{{ end }}{{ end }}{{ if model.has_search_filter }}
+{{ end }}{{ end }}{{ if model.has_search_filter }}{{ entity_parameter = model.read_repository_lambda_parameter }}
     private static IQueryable<{{ model.resource }}ReadDbModel> ApplyFilter(
         IQueryable<{{ model.resource }}ReadDbModel> query,
         {{ model.feature }}Filter filter)
