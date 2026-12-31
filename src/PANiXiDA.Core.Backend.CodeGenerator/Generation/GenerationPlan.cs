@@ -25,6 +25,16 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
     private const string ChildReadDbModelName = ChildArtifactPrefix + ReadDbModelArtifactName;
     private const string ConfigurationArtifactName = "Configuration";
     private const string ChildConfigurationName = ChildArtifactPrefix + ConfigurationArtifactName;
+    private const string ReadRepositoryArtifactName = "ReadRepository";
+    private const string ReadRepositoryContractArtifactName = "IReadRepository";
+    private const string ChildReadRepositoryArtifactName = ChildArtifactPrefix + ReadRepositoryArtifactName;
+    private const string ChildReadRepositoryContractArtifactName = ChildArtifactPrefix + ReadRepositoryContractArtifactName;
+    private const string DetailsReadModelArtifactName = "DetailsReadModel";
+    private const string ChildDetailsReadModelArtifactName = ChildArtifactPrefix + DetailsReadModelArtifactName;
+    private const string ListItemReadModelArtifactName = "ListItemReadModel";
+    private const string ChildListItemReadModelArtifactName = ChildArtifactPrefix + ListItemReadModelArtifactName;
+    private const string FilterArtifactName = "Filter";
+    private const string ChildFilterArtifactName = ChildArtifactPrefix + FilterArtifactName;
 
     private static readonly HashSet<string> s_storageArtifacts =
     [
@@ -73,7 +83,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
 
     private static JobSettings UseAggregateReadRepositories(JobSettings job)
     {
-        if (!job.GeneratedFiles.Any(name => name is "ChildIReadRepository" or "ChildReadRepository"))
+        if (!job.GeneratedFiles.Any(name => name is ChildReadRepositoryContractArtifactName or ChildReadRepositoryArtifactName))
         {
             return job;
         }
@@ -107,7 +117,9 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
     }
 
     private static string AggregateReadArtifact(string name) =>
-        name is "ChildIReadRepository" or "ChildReadRepository" ? name[ChildArtifactPrefix.Length..] : name;
+        name is ChildReadRepositoryContractArtifactName or ChildReadRepositoryArtifactName
+            ? name[ChildArtifactPrefix.Length..]
+            : name;
 
     internal List<OutputChange> BuildChanges(CancellationToken cancellationToken)
     {
@@ -274,7 +286,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
 
     private bool HasMatchingReadRepository(ResourceTarget target, JobSettings job, TemplateArtifact artifact, string path)
     {
-        if (artifact.Name is not ("IReadRepository" or "ReadRepository")
+        if (artifact.Name is not (ReadRepositoryContractArtifactName or ReadRepositoryArtifactName)
             || job.DeleteGenerated
             || _outputs.Find(candidate => candidate.Target == target
                 && candidate.Artifact == artifact && !candidate.Job.DeleteGenerated) is not { } existing)
@@ -309,17 +321,17 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         }
 
         var name = output.Artifact.Child ? output.Artifact.Name[ChildArtifactPrefix.Length..] : output.Artifact.Name;
-        var isReadRepository = name is "IReadRepository" or "ReadRepository";
-        var hasListItemReadModel = isReadRepository && HasArtifact(output, "ListItemReadModel");
+        var isReadRepository = name is ReadRepositoryContractArtifactName or ReadRepositoryArtifactName;
+        var hasListItemReadModel = isReadRepository && HasArtifact(output, ListItemReadModelArtifactName);
         var usesFilter = hasListItemReadModel
             || name is "GetListQuery" or "GetListQueryValidator" or "GetListHandler" or "GetListEndpoint" or "GetListMapper";
 
         return model with
         {
-            HasDetailsReadModel = isReadRepository && HasArtifact(output, "DetailsReadModel"),
+            HasDetailsReadModel = isReadRepository && HasArtifact(output, DetailsReadModelArtifactName),
             HasListItemReadModel = hasListItemReadModel,
             HasDetailsEndpoint = name == "CreateEndpoint" && HasArtifact(output, "GetDetailsEndpoint"),
-            HasFilter = usesFilter && HasArtifact(output, "Filter"),
+            HasFilter = usesFilter && HasArtifact(output, FilterArtifactName),
             HasFilterValidator = name == "GetListQueryValidator" && HasArtifact(output, "FilterValidator"),
             ChildReadOperations = isReadRepository
                 ? GetChildReadOperations(output)
@@ -334,9 +346,9 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
 
     private ResourceModel[] GetChildReadOperations(PlannedArtifact output)
     {
-        var details = GetChildArtifacts(output, "ChildDetailsReadModel").ToDictionary(child => child.Target);
-        var list = GetChildArtifacts(output, "ChildListItemReadModel").ToDictionary(child => child.Target);
-        var filters = GetChildArtifacts(output, "ChildFilter").ToDictionary(child => child.Target);
+        var details = GetChildArtifacts(output, ChildDetailsReadModelArtifactName).ToDictionary(child => child.Target);
+        var list = GetChildArtifacts(output, ChildListItemReadModelArtifactName).ToDictionary(child => child.Target);
+        var filters = GetChildArtifacts(output, ChildFilterArtifactName).ToDictionary(child => child.Target);
         return [.. details.Values.Concat(list.Values).DistinctBy(child => child.Target).Select(child => child.Model! with
         {
             HasDetailsReadModel = details.ContainsKey(child.Target),
@@ -455,7 +467,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
     {
         var belongsToParent = (artifact.Layer is ModuleLayer.Application or ModuleLayer.Infrastructure
             && artifact.RelativePath.StartsWith("Read/", StringComparison.Ordinal))
-            || artifact.Name is ChildConfigurationName or "ChildIReadRepository";
+            || artifact.Name is ChildConfigurationName or ChildReadRepositoryContractArtifactName;
         var directoryTarget = (belongsToParent ? parent : null) ?? target;
         var file = artifact.RelativePath.Replace(ResourcePlaceholder, target.Resource, StringComparison.Ordinal)
             .Replace(FeaturePlaceholder, target.Feature, StringComparison.Ordinal);
@@ -509,7 +521,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
 
     private static void ValidateBuiltInArtifact(string name, ResourceModel model)
     {
-        if (name == "ReadRepository")
+        if (name == ReadRepositoryArtifactName)
         {
             foreach (var child in model.ChildReadOperations)
             {
