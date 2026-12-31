@@ -176,6 +176,56 @@ public sealed partial class ReadRepositoryTests
         generated.ShouldAllBe(file => File.Exists(backend.FullPath(file.Path)));
     }
 
+    [Fact(DisplayName = "Coalesce legacy and aggregate read repository jobs with matching overrides")]
+    public async Task CombinesMatchingReadRepositoryOverrides()
+    {
+        using var backend = new ScratchBackend();
+        backend.Write("tools/Generator/contract.sbn", "// {{ model.feature }} read contract");
+        var aggregate = ScratchBackend.Job("IReadRepository");
+        aggregate["templates"] = new JsonObject { ["IReadRepository"] = "contract.sbn" };
+        aggregate["outputDirectory"] = new JsonObject { ["IReadRepository"] = "contracts" };
+        var child = ScratchBackend.Job("ChildIReadRepository");
+        child["templates"] = new JsonObject { ["IReadRepository"] = "contract.sbn", ["ChildIReadRepository"] = "contract.sbn" };
+        child["outputDirectory"] = new JsonObject { ["ChildIReadRepository"] = "contracts" };
+
+        var file = (await backend.RunAsync(aggregate, child)).Single();
+
+        file.Path.ShouldBe(Path.Combine("contracts", "IProductsReadRepository.cs"));
+        backend.Read(file.Path).TrimEnd().ShouldBe("// Products read contract");
+    }
+
+    [Fact(DisplayName = "Reject conflicting aggregate and legacy repository overrides in one job")]
+    public async Task RejectsConflictingReadRepositoryOverrides()
+    {
+        using var backend = new ScratchBackend();
+        var job = ScratchBackend.Job("IReadRepository", "ChildIReadRepository");
+        job["templates"] = new JsonObject { ["IReadRepository"] = "root.sbn", ["ChildIReadRepository"] = "child.sbn" };
+
+        var error = await Should.ThrowAsync<InvalidOperationException>(() => backend.RunAsync(job));
+
+        error.Message.ShouldContain("conflicting overrides");
+    }
+
+    [Theory(DisplayName = "Reject incompatible jobs for the same aggregate read repository")]
+    [InlineData("""{"outputDirectory":{"ChildIReadRepository":"other"}}""")]
+    [InlineData("""{"overwriteExisting":true}""")]
+    [InlineData("""{"templates":{"ChildIReadRepository":"other.sbn"}}""")]
+    public async Task RejectsConflictingReadRepositoryJobs(string settings)
+    {
+        using var backend = new ScratchBackend();
+        var aggregate = ScratchBackend.Job("IReadRepository");
+        var child = ScratchBackend.Job("ChildIReadRepository");
+        foreach (var (key, value) in JsonNode.Parse(settings)!.AsObject())
+        {
+            child[key] = value?.DeepClone();
+        }
+
+        var error = await Should.ThrowAsync<InvalidOperationException>(() => backend.RunAsync(aggregate, child));
+
+        error.Message.ShouldContain("conflicting read repository jobs");
+        Directory.EnumerateFiles(backend.Root, "IProductsReadRepository.cs", SearchOption.AllDirectories).ShouldBeEmpty();
+    }
+
     [Theory(DisplayName = "Generate filter artifacts independently and use search only for text projections")]
     [InlineData(true)]
     [InlineData(false)]
