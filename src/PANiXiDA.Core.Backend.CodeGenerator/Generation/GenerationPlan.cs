@@ -86,7 +86,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         };
     }
 
-    private static IReadOnlyDictionary<string, string>? UseAggregateArtifactKeys(IReadOnlyDictionary<string, string>? values)
+    private static Dictionary<string, string>? UseAggregateArtifactKeys(IReadOnlyDictionary<string, string>? values)
     {
         if (values is null)
         {
