@@ -257,17 +257,8 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         foreach (var artifact in artifacts)
         {
             var path = GetOutputPath(repository, target, job, artifact, parent: parent)!;
-            if (artifact.Name is "IReadRepository" or "ReadRepository"
-                && !job.DeleteGenerated
-                && _outputs.Find(candidate => candidate.Target == target
-                    && candidate.Artifact == artifact && !candidate.Job.DeleteGenerated) is { } existing)
+            if (HasMatchingReadRepository(target, job, artifact, path))
             {
-                if (existing.Path != path || existing.Job.OverwriteExisting != job.OverwriteExisting
-                    || existing.Job.Templates?.GetValueOrDefault(artifact.Name) != job.Templates?.GetValueOrDefault(artifact.Name))
-                {
-                    throw new InvalidOperationException($"'{GetRelativePath(repository, path)}' has conflicting read repository jobs.");
-                }
-
                 continue;
             }
 
@@ -279,6 +270,25 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
 
             _outputs.Add(new PlannedArtifact(target, model, job, artifact, path, parent));
         }
+    }
+
+    private bool HasMatchingReadRepository(ResourceTarget target, JobSettings job, TemplateArtifact artifact, string path)
+    {
+        if (artifact.Name is not ("IReadRepository" or "ReadRepository")
+            || job.DeleteGenerated
+            || _outputs.Find(candidate => candidate.Target == target
+                && candidate.Artifact == artifact && !candidate.Job.DeleteGenerated) is not { } existing)
+        {
+            return false;
+        }
+
+        if (existing.Path != path || existing.Job.OverwriteExisting != job.OverwriteExisting
+            || existing.Job.Templates?.GetValueOrDefault(artifact.Name) != job.Templates?.GetValueOrDefault(artifact.Name))
+        {
+            throw new InvalidOperationException($"'{GetRelativePath(repository, path)}' has conflicting read repository jobs.");
+        }
+
+        return true;
     }
 
     private ResourceModel? GetTemplateModel(PlannedArtifact output)
