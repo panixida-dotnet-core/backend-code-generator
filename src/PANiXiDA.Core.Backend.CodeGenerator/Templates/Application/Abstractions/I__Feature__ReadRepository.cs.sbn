@@ -1,31 +1,20 @@
 {{ if model.has_search_filter }}using {{ model.module }}.Application.{{ model.feature }}.Common.Filters;
-{{ end }}{{ for child in model.child_read_operations }}{{ if child.has_search_filter }}using {{ model.module }}.Application.{{ child.feature }}.Common.Filters;
-{{ end }}{{ end }}{{ if model.has_repository_details }}using {{ model.module }}.Application.{{ model.read_feature }}.Read.GetDetails;
-{{ end }}{{ if model.has_repository_list }}using {{ model.module }}.Application.{{ model.read_feature }}.Read.GetList;
-{{ end }}
-namespace {{ model.module }}.Application.{{ model.read_feature }}.Abstractions;
+{{ end }}{{ if model.has_details_read_model }}using {{ model.module }}.Application.{{ model.read_feature }}.Read.GetDetails;
+{{ end }}{{ if model.has_list_item_read_model }}using {{ model.module }}.Application.{{ model.read_feature }}.Read.GetList;
+{{ end }}{{ if model.has_details_read_model || model.has_list_item_read_model }}
+{{ end }}namespace {{ model.module }}.Application.{{ model.read_feature }}.Abstractions;
 
 public interface I{{ model.feature }}ReadRepository : IReadRepository<Guid>
 {
 {{ if model.has_details_read_model }}    Task<{{ model.resource }}DetailsReadModel?> GetByIdAsync(
-        Guid id,
+{{ if model.child }}        Guid parentId,
+{{ end }}        Guid id,
         CancellationToken cancellationToken);
 {{ end }}{{ if model.has_list_item_read_model }}{{ if model.has_details_read_model }}
 {{ end }}    Task<PaginationResult<{{ model.resource }}ListItemReadModel>> GetPagedListAsync(
-{{ if model.has_search_filter }}        {{ model.feature }}Filter filter,
+{{ if model.child }}        Guid parentId,
+{{ end }}{{ if model.has_search_filter }}        {{ model.feature }}Filter filter,
 {{ end }}        PaginationParameters paginationParameters,
         SortingParameters sortingParameters,
         CancellationToken cancellationToken);
-{{ end }}{{ for child in model.child_read_operations }}{{ if model.has_details_read_model || model.has_list_item_read_model || !for.first }}
-{{ end }}{{ if child.has_details_read_model }}    Task<{{ child.resource }}DetailsReadModel?> {{ child.details_read_method }}(
-        Guid parentId,
-        Guid id,
-        CancellationToken cancellationToken);
-{{ end }}{{ if child.has_list_item_read_model }}{{ if child.has_details_read_model }}
-{{ end }}    Task<PaginationResult<{{ child.resource }}ListItemReadModel>> {{ child.list_read_method }}(
-        Guid parentId,
-{{ if child.has_search_filter }}        {{ child.feature }}Filter filter,
-{{ end }}        PaginationParameters paginationParameters,
-        SortingParameters sortingParameters,
-        CancellationToken cancellationToken);
-{{ end }}{{ end }}}
+{{ end }}}

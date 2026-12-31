@@ -1,16 +1,5 @@
-{{ source_type = model.resource + "ReadDbModel" -}}
-{{ if model.child }}    public static IQueryable<{{ read_model_type }}> ProjectTo(IQueryable<{{ model.aggregate_resource }}ReadDbModel> query) =>
-        ProjectChildren(query.SelectMany(aggregate => aggregate.{{ csharp_argument model.child.collection false }}));
-
-    internal static IQueryable<{{ read_model_type }}> ProjectTo(
-        IQueryable<{{ model.aggregate_resource }}ReadDbModel> query,
-        Expression<Func<{{ source_type }}, bool>> predicate) =>
-        ProjectChildren(query.SelectMany(aggregate => aggregate.{{ csharp_argument model.child.collection false }}).Where(predicate));
-
-    private static partial IQueryable<{{ read_model_type }}> ProjectChildren(IQueryable<{{ source_type }}> query);
-{{ else }}    public static partial IQueryable<{{ read_model_type }}> ProjectTo(
-        IQueryable<{{ source_type }}> query);
-{{~ end -}}{{ "\n\n" -}}
+{{ source_type = model.resource + "ReadDbModel" }}    public static partial IQueryable<{{ read_model_type }}> ProjectTo(
+        IQueryable<{{ source_type }}> query);{{ "\n\n" -}}
 {{ for field in fields }}{{ for component in field.read_components }}{{ if component.source_name != component.name }}    [MapProperty(
         nameof({{ source_type }}.{{ component.source_name }}),
         nameof({{ read_model_type }}.{{ component.name }}))]

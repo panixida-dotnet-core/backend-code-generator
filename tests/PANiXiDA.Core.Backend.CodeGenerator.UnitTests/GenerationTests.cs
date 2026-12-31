@@ -11,7 +11,7 @@ public sealed class GenerationTests
 
         var files = await backend.RunAsync(ScratchBackend.Job());
 
-        files.Count.ShouldBe(86);
+        files.Count.ShouldBe(88);
         files.Select(file => file.Path).Distinct().Count().ShouldBe(files.Count);
         files.ShouldAllBe(file => file.Action == GeneratedFileAction.Created);
         var code = files.Select(file => backend.Read(file.Path)).ToArray();
@@ -114,33 +114,37 @@ public sealed class GenerationTests
         code.ShouldContain(source => source.Contains("var product = await productsReadRepository.GetByIdAsync(", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("var products = await productsReadRepository.GetPagedListAsync(", StringComparison.Ordinal));
         ReadGenerated("GetProductVariantDetailsHandler.cs").ShouldContain(
-            "var productVariant = await productsReadRepository.GetProductVariantByIdAsync(");
+            "var productVariant = await productVariantsReadRepository.GetByIdAsync(");
         var variantListHandler = ReadGenerated("GetProductVariantsListHandler.cs");
-        variantListHandler.ShouldContain("IProductsReadRepository productsReadRepository)");
+        variantListHandler.ShouldContain("IProductsReadRepository productsReadRepository,");
+        variantListHandler.ShouldContain("IProductVariantsReadRepository productVariantsReadRepository)");
         variantListHandler.ShouldContain("productsReadRepository.ExistsByIdAsync(query.ParentId, cancellationToken)");
-        variantListHandler.ShouldContain("var productVariants = await productsReadRepository.GetPagedProductVariantsAsync(");
-        files.ShouldNotContain(file => Path.GetFileName(file.Path).EndsWith("ProductVariantsReadRepository.cs", StringComparison.Ordinal));
-        var repository = ReadGenerated("ProductsReadRepository.cs");
-        repository.ShouldContain("EfReadRepository<ModuleReadDbContext, Guid, ProductReadDbModel>(dbContext)");
-        repository.ShouldContain("ProductVariantDetailsReadModelMapper.ProjectTo(query, productVariant => productVariant.Id == id)");
-        repository.ShouldContain("Query.Where(product => product.Id == parentId)");
-        repository.ShouldContain(".FirstOrDefaultAsync(cancellationToken)");
-        repository.ShouldContain("ProductVariantListItemReadModelMapper.ProjectTo(query)");
-        repository.ShouldContain("ProductVariantListItemReadModelSorting>(");
-        repository.ShouldNotContain("LongCountAsync(");
+        variantListHandler.ShouldContain("var productVariants = await productVariantsReadRepository.GetPagedListAsync(");
+        var variantRepository = ReadGenerated("ProductVariantsReadRepository.cs");
+        variantRepository.ShouldContain("EfReadRepository<ModuleReadDbContext, Guid, ProductVariantReadDbModel>(dbContext)");
+        variantRepository.ShouldContain("ProductVariantDetailsReadModelMapper.ProjectTo(query)");
+        variantRepository.ShouldContain(
+            "Query.Where(productVariant =>\n            productVariant.ProductId == parentId && productVariant.Id == id)");
+        variantRepository.ShouldContain(".FirstOrDefaultAsync(cancellationToken)");
+        variantRepository.ShouldContain("Query.Where(productVariant => productVariant.ProductId == parentId)");
+        variantRepository.ShouldContain("GetPagedResultAsync<");
+        variantRepository.ShouldContain("ProductVariantListItemReadModelMapper,");
+        variantRepository.ShouldContain("ProductVariantListItemReadModelSorting>(");
+        variantRepository.ShouldNotContain("_readDbContext");
+        variantRepository.ShouldNotContain("LongCountAsync(");
         code.ShouldContain(source => source.Contains(
-            "IReadModelMapper<Guid, ProductReadDbModel, ProductVariantListItemReadModel>", StringComparison.Ordinal));
+            "IReadModelMapper<Guid, ProductVariantReadDbModel, ProductVariantListItemReadModel>", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains(
-            "IReadModelMapper<Guid, ProductReadDbModel, ProductVariantDetailsReadModel>", StringComparison.Ordinal));
+            "IReadModelMapper<Guid, ProductVariantReadDbModel, ProductVariantDetailsReadModel>", StringComparison.Ordinal));
         var productDetailsMapper = ReadGenerated("ProductDetailsReadModelMapper.cs");
         productDetailsMapper.ShouldContain("partial IQueryable<ProductDetailsReadModel> ProjectTo(");
         productDetailsMapper.ShouldContain("private static partial ProductDetailsReadModel ToReadModel(");
         productDetailsMapper.ShouldContain("nameof(ProductDetailsReadModel.Amount)");
         var variantDetailsMapper = ReadGenerated("ProductVariantDetailsReadModelMapper.cs");
-        variantDetailsMapper.ShouldContain("IQueryable<ProductVariantDetailsReadModel> ProjectTo(IQueryable<ProductReadDbModel> query)");
-        variantDetailsMapper.ShouldContain("query.SelectMany(aggregate => aggregate.Variants)");
+        variantDetailsMapper.ShouldContain("partial IQueryable<ProductVariantDetailsReadModel> ProjectTo(");
+        variantDetailsMapper.ShouldNotContain("SelectMany");
         variantDetailsMapper.ShouldNotContain("ProjectVariants");
-        variantDetailsMapper.ShouldContain("private static partial ProductVariantDetailsReadModel ToReadModel(");
+        variantDetailsMapper.ShouldContain("query);\n\n    private static partial ProductVariantDetailsReadModel ToReadModel(");
         variantDetailsMapper.ShouldNotContain("new ProductVariantDetailsReadModel\n");
         ReadGenerated("ProductDetailsReadModel.cs").ShouldContain("""
             public sealed record ProductDetailsReadModel(
@@ -182,16 +186,20 @@ public sealed class GenerationTests
         code.ShouldContain(source => source.Contains("ApplyFilter(Query, filter)", StringComparison.Ordinal)
             && source.Contains("matchExpression: product.Name", StringComparison.Ordinal)
             && source.Contains("pattern:", StringComparison.Ordinal));
-        code.ShouldContain(source => source.Contains("ProductVariantListItemReadModelMapper.ProjectTo(query, productVariant =>", StringComparison.Ordinal)
+        code.ShouldContain(source => source.Contains("query = ApplyFilter(query, filter);", StringComparison.Ordinal)
             && source.Contains("matchExpression: productVariant.Sku", StringComparison.Ordinal)
             && !source.Contains("Variants = parent.Variants", StringComparison.Ordinal));
         var productsRepository = ReadGenerated("ProductsReadRepository.cs");
+        productsRepository.ShouldNotContain("ProductVariantListItemReadModelMapper");
         productsRepository.ShouldNotContain("matchExpression: product.Kind");
         productsRepository.ShouldContain("query = query.Where(product =>");
-        repository.ShouldContain("ProductVariantListItemReadModelMapper.ProjectTo(query, productVariant =>");
-        repository.ShouldContain("if (!string.IsNullOrWhiteSpace(filter.Search))");
-        repository.ShouldContain("pattern: $\"%{filter.Search.Trim()}%\"");
-        repository.ShouldNotContain("containsPatternCharacters");
+        variantRepository.ShouldContain("query = query.Where(productVariant =>");
+        foreach (var repository in new[] { productsRepository, variantRepository })
+        {
+            repository.ShouldContain("if (!string.IsNullOrWhiteSpace(filter.Search))");
+            repository.ShouldContain("pattern: $\"%{filter.Search.Trim()}%\"");
+            repository.ShouldNotContain("containsPatternCharacters");
+        }
 
         code.ShouldContain(source => source.Contains("products/{productid:guid}/variants", StringComparison.Ordinal));
         var productConfiguration = ReadGenerated("ProductConfiguration.cs");
@@ -412,9 +420,9 @@ public sealed class GenerationTests
             }
             """.ReplaceLineEndings("\n"));
         source.ShouldNotContain("ReadDbModelConfiguration");
-        var repository = files.Single(file => Path.GetFileName(file.Path) == "ProductsReadRepository.cs");
+        var repository = files.Single(file => Path.GetFileName(file.Path) == "ProductVariantsReadRepository.cs");
         backend.Read(repository.Path).ShouldContain(
-            "productVariant => productVariant.Id == id)");
+            "Query.Where(productVariant =>\n            productVariant.OwnerId == parentId && productVariant.Id == id)");
         await backend.RunLayerAsync("Infrastructure", backend.Read("tools/Generator/VerifyChildReadMapping.cs"));
     }
 
