@@ -39,6 +39,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
     private readonly HashSet<string> _paths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _routes = new(StringComparer.Ordinal);
     private readonly List<PlannedArtifact> _outputs = [];
+    private readonly Dictionary<ResourceTarget, List<(ResourceSettings Model, JobSettings Job)>> _aggregateJobs = [];
 
     public void Dispose()
     {
@@ -51,6 +52,11 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
     internal async Task AddJobAsync(JobSettings job, CancellationToken cancellationToken)
     {
         ValidateJob(job);
+        if (!job.DeleteGenerated)
+        {
+            job = UseAggregateReadRepositories(job);
+        }
+
         var artifacts = job.GeneratedFiles.Select(name => _catalog[name]).ToArray();
         var rootArtifacts = artifacts.Where(artifact => !artifact.Child).ToArray();
         var childArtifacts = artifacts.Where(artifact => artifact.Child).ToArray();
@@ -64,6 +70,44 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             AddModel(job, project, assembly, settings, rootArtifacts, childArtifacts);
         }
     }
+
+    private static JobSettings UseAggregateReadRepositories(JobSettings job)
+    {
+        if (!job.GeneratedFiles.Any(name => name is "ChildIReadRepository" or "ChildReadRepository"))
+        {
+            return job;
+        }
+
+        return job with
+        {
+            GeneratedFiles = [.. job.GeneratedFiles.Select(AggregateReadArtifact).Distinct(StringComparer.Ordinal)],
+            Templates = UseAggregateArtifactKeys(job.Templates),
+            OutputDirectory = UseAggregateArtifactKeys(job.OutputDirectory)
+        };
+    }
+
+    private static IReadOnlyDictionary<string, string>? UseAggregateArtifactKeys(IReadOnlyDictionary<string, string>? values)
+    {
+        if (values is null)
+        {
+            return null;
+        }
+
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (name, value) in values)
+        {
+            var artifact = AggregateReadArtifact(name);
+            if (!result.TryAdd(artifact, value) && result[artifact] != value)
+            {
+                throw new InvalidOperationException($"'{artifact}' has conflicting overrides for the aggregate and its children.");
+            }
+        }
+
+        return result;
+    }
+
+    private static string AggregateReadArtifact(string name) =>
+        name is "ChildIReadRepository" or "ChildReadRepository" ? name[ChildArtifactPrefix.Length..] : name;
 
     internal List<OutputChange> BuildChanges(CancellationToken cancellationToken)
     {
@@ -141,6 +185,17 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         }
 
         var target = project.Locate(settings.Aggregate);
+        if (!job.DeleteGenerated)
+        {
+            if (!_aggregateJobs.TryGetValue(target, out var jobs))
+            {
+                jobs = [];
+                _aggregateJobs.Add(target, jobs);
+            }
+
+            jobs.Add((settings, job));
+        }
+
         if (rootArtifacts.Length > 0)
         {
             var model = job.DeleteGenerated
@@ -202,13 +257,27 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         foreach (var artifact in artifacts)
         {
             var path = GetOutputPath(repository, target, job, artifact, parent: parent)!;
+            if (artifact.Name is "IReadRepository" or "ReadRepository"
+                && !job.DeleteGenerated
+                && _outputs.Find(candidate => candidate.Target == target
+                    && candidate.Artifact == artifact && !candidate.Job.DeleteGenerated) is { } existing)
+            {
+                if (existing.Path != path || existing.Job.OverwriteExisting != job.OverwriteExisting
+                    || existing.Job.Templates?.GetValueOrDefault(artifact.Name) != job.Templates?.GetValueOrDefault(artifact.Name))
+                {
+                    throw new InvalidOperationException($"'{GetRelativePath(repository, path)}' has conflicting read repository jobs.");
+                }
+
+                continue;
+            }
+
             if (!_paths.Add(path) || Directory.Exists(path))
             {
                 throw new InvalidOperationException(
                     $"'{GetRelativePath(repository, path)}' is not a unique file path.");
             }
 
-            _outputs.Add(new PlannedArtifact(target, owner, model, job, artifact, path, parent));
+            _outputs.Add(new PlannedArtifact(target, model, job, artifact, path, parent));
         }
     }
 
@@ -242,12 +311,29 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             HasDetailsEndpoint = name == "CreateEndpoint" && HasArtifact(output, "GetDetailsEndpoint"),
             HasFilter = usesFilter && HasArtifact(output, "Filter"),
             HasFilterValidator = name == "GetListQueryValidator" && HasArtifact(output, "FilterValidator"),
+            ChildReadOperations = isReadRepository
+                ? GetChildReadOperations(output)
+                : [],
             ChildReadDbModels = output.Artifact.Name == ReadDbModelArtifactName
                 ? [.. GetChildArtifacts(output, ChildReadDbModelName)
                     .Select(child => child.Model!)
                     .DistinctBy(child => child.Child!.Collection)]
                 : []
         };
+    }
+
+    private ResourceModel[] GetChildReadOperations(PlannedArtifact output)
+    {
+        var details = GetChildArtifacts(output, "ChildDetailsReadModel").ToDictionary(child => child.Target);
+        var list = GetChildArtifacts(output, "ChildListItemReadModel").ToDictionary(child => child.Target);
+        var filters = GetChildArtifacts(output, "ChildFilter").ToDictionary(child => child.Target);
+        return [.. details.Values.Concat(list.Values).DistinctBy(child => child.Target).Select(child => child.Model! with
+        {
+            HasDetailsReadModel = details.ContainsKey(child.Target),
+            HasListItemReadModel = list.ContainsKey(child.Target),
+            HasFilter = list.ContainsKey(child.Target) && filters.ContainsKey(child.Target),
+            SearchFields = filters.TryGetValue(child.Target, out var filter) ? filter.Model!.SearchFields : []
+        })];
     }
 
     private Dictionary<ResourceTarget, PlannedArtifact>.ValueCollection GetChildArtifacts(PlannedArtifact output, string artifactName)
@@ -257,25 +343,27 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             .Where(candidate => candidate.Parent == output.Target && candidate.Artifact == artifact && candidate.Model is not null)
             .DistinctBy(candidate => candidate.Target)
             .ToDictionary(candidate => candidate.Target);
-        var settings = output.Job.Models.Single(model => model.Aggregate == output.Owner);
-        foreach (var child in settings.Children ?? [])
+        var jobsWithChildren = _aggregateJobs[output.Target].Where(job => job.Model.Children is { Count: > 0 });
+        foreach (var (settings, job) in jobsWithChildren)
         {
             var aggregate = DomainTypeInspector.GetAggregate(_domains[output.Target.Project.ProjectFile].Assembly, output.Target);
-            if (output.Target.FindChild(aggregate, child) is not { } resolved)
+            foreach (var child in settings.Children!)
             {
-                continue;
-            }
+                if (output.Target.FindChild(aggregate, child) is not { } resolved)
+                {
+                    continue;
+                }
 
-            var (target, entity) = resolved;
-            if (children.ContainsKey(target)
-                || !HasArtifact(target, output.Job, artifactName, output.Target))
-            {
-                continue;
-            }
+                var (target, entity) = resolved;
+                if (children.ContainsKey(target) || !HasArtifact(target, job, artifactName, output.Target))
+                {
+                    continue;
+                }
 
-            var model = ResourceModelFactory.CreateChild(
-                output.Target, target, (aggregate, entity), settings.Route, child, []);
-            children.Add(target, output with { Target = target, Model = model, Artifact = artifact, Parent = output.Target });
+                var model = ResourceModelFactory.CreateChild(
+                    output.Target, target, (aggregate, entity), settings.Route, child, []);
+                children.Add(target, output with { Target = target, Model = model, Artifact = artifact, Parent = output.Target, Job = job });
+            }
         }
 
         return children.Values;
@@ -411,9 +499,12 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
 
     private static void ValidateBuiltInArtifact(string name, ResourceModel model)
     {
-        if (name == "ChildReadRepository" && (model.HasDetailsReadModel || model.HasListItemReadModel))
+        if (name == "ReadRepository")
         {
-            ValidateChildForeignKey(model);
+            foreach (var child in model.ChildReadOperations)
+            {
+                ValidateChildForeignKey(child);
+            }
         }
 
         if (!s_storageArtifacts.Contains(name))
@@ -487,6 +578,6 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         Path.GetRelativePath(repository.Root, path);
 
     private sealed record PlannedArtifact(
-        ResourceTarget Target, string Owner, ResourceModel? Model, JobSettings Job, TemplateArtifact Artifact,
+        ResourceTarget Target, ResourceModel? Model, JobSettings Job, TemplateArtifact Artifact,
         string Path, ResourceTarget? Parent);
 }

@@ -1,4 +1,6 @@
-using {{ model.module }}.Application.{{ model.read_feature }}.Read.GetList;
+{{ if model.child }}using System.Linq.Expressions;
+
+{{ end }}using {{ model.module }}.Application.{{ model.read_feature }}.Read.GetList;
 using {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_feature }}.Read.DbModels;
 
 using Riok.Mapperly.Abstractions;
@@ -7,8 +9,9 @@ namespace {{ model.module }}.Infrastructure.Persistence.Features.{{ model.read_f
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 internal sealed partial class {{ model.resource }}ListItemReadModelMapper
-    : IReadModelMapper<Guid, {{ model.resource }}ReadDbModel, {{ model.resource }}ListItemReadModel>
+    : IReadModelMapper<Guid, {{ model.aggregate_resource }}ReadDbModel, {{ model.resource }}ListItemReadModel>
 {
 {{ read_model_type = model.resource + "ListItemReadModel"
+   supports_filter = true
    fields = model.list_fields
    include "ReadModelProjection.sbn" }}}

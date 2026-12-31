@@ -33,9 +33,11 @@ internal sealed record ResourceModel(
 
     public string ReadFeature => AggregateFeature;
 
-    public string ReadRepositoryParameter => GetReadRepositoryParameter(Feature);
+    public string ReadRepositoryParameter => GetReadRepositoryParameter(AggregateFeature);
 
-    public string AggregateReadRepositoryParameter => GetReadRepositoryParameter(AggregateFeature);
+    public string DetailsReadMethod => Child is null ? "GetByIdAsync" : $"Get{Resource}ByIdAsync";
+
+    public string ListReadMethod => Child is null ? "GetPagedListAsync" : $"GetPaged{Feature}Async";
     public string ReadRepositoryLambdaParameter
     {
         get
@@ -56,7 +58,7 @@ internal sealed record ResourceModel(
 
     public string DetailsVariable => GetVariable(Resource, "ReadModel", s_readLocals.Append(ReadRepositoryParameter));
     public string ListVariable => GetVariable(
-        Feature, "Page", s_readLocals.Append(ReadRepositoryParameter).Append(AggregateReadRepositoryParameter));
+        Feature, "Page", s_readLocals.Append(ReadRepositoryParameter));
 
     public bool RequiresWriteAggregateAlias =>
         WriteAggregateNaming.RequiresAggregateAlias(Module, AggregateFeature, AggregateResource);
@@ -64,6 +66,10 @@ internal sealed record ResourceModel(
     public bool HasDetailsReadModel { get; init; }
 
     public bool HasListItemReadModel { get; init; }
+    public bool HasRepositoryDetails => HasDetailsReadModel || ChildReadOperations.Any(child => child.HasDetailsReadModel);
+
+    public bool HasRepositoryList => HasListItemReadModel || ChildReadOperations.Any(child => child.HasListItemReadModel);
+
     public bool HasDetailsEndpoint { get; init; }
 
     public bool HasFilter { get; init; }
@@ -76,6 +82,7 @@ internal sealed record ResourceModel(
     public WriteHandlerTypes? UpdateHandlerTypes { get; init; }
 
     public IReadOnlyList<ResourceModel> ChildReadDbModels { get; init; } = [];
+    public IReadOnlyList<ResourceModel> ChildReadOperations { get; init; } = [];
     public IReadOnlyList<ResourceModel> ChildRelationships { get; init; } = [];
 
     public CodeField[] ReadDbScalarFields => [.. Fields.Where(item => !item.PrimitiveCollection)];
@@ -84,6 +91,9 @@ internal sealed record ResourceModel(
     public IReadOnlyList<CodeField> SearchFields { get; init; } = [];
 
     public bool HasSearchFilter => HasFilter && SearchFields.Count > 0;
+
+    public bool RequiresEfReadExtensions =>
+        HasSearchFilter || ChildReadOperations.Any(child => child.HasDetailsReadModel || child.HasSearchFilter);
 
     public CodeField[] CreateInputFields => FlattenInputFields(CreateFields);
     public CodeField[] UpdateInputFields => FlattenInputFields(UpdateFields);

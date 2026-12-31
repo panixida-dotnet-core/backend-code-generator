@@ -57,7 +57,7 @@ var rows = new[]
 var products = ProductDetailsReadModelMapper.ProjectTo(rows).ToArray();
 Check(products[0] is { Amount: 35m, Currency: "USD" }, "The product price should come from the flat columns.");
 Check(products[1] is { Amount: null, Currency: null }, "Null columns should produce null price components.");
-var variantRows = rows.First().Variants.AsQueryable();
+var variantRows = rows.Where(product => product.Name == "Product with a price");
 var variants = ProductVariantListItemReadModelMapper.ProjectTo(variantRows).ToArray();
 Check(variants[0] is { PriceAmount: 20m, PriceCurrency: "USD" }, "The variant price should come from the flat columns.");
 Check(variants[0] is { DiscountAmount: 5m, DiscountCurrency: null }, "A present discount can have a null component.");
@@ -68,7 +68,7 @@ Check(variantDetails[0] is { DiscountAmount: 5m, DiscountCurrency: null }, "Vari
 Check(variantDetails[1] is { DiscountAmount: null, DiscountCurrency: null }, "Variant details should preserve an absent discount.");
 
 var productSql = ProductDetailsReadModelMapper.ProjectTo(read.Set<ProductReadDbModel>()).ToQueryString();
-var variantQuery = read.Set<ProductVariantReadDbModel>().Where(variant => variant.ProductId == Guid.Empty);
+var variantQuery = read.Set<ProductReadDbModel>().Where(variant => variant.ProductId == Guid.Empty);
 var variantProjection = ProductVariantListItemReadModelMapper.ProjectTo(
     variantQuery.Where(variant => EF.Functions.ILike(variant.Sku, "%sku%")));
 var variantSql = ProductVariantListItemReadModelSorting.ApplySorting(
@@ -111,8 +111,6 @@ void VerifyReadRepositoryRegistration()
     using var scope = provider.CreateScope();
     Check(scope.ServiceProvider.GetRequiredService<IProductsReadRepository>() is ProductsReadRepository,
         "The aggregate read repository should be resolved through its contract.");
-    Check(scope.ServiceProvider.GetRequiredService<IProductVariantsReadRepository>() is ProductVariantsReadRepository,
-        "The child read repository should be resolved through its own contract.");
 }
 
 void VerifyChildRelationship()
