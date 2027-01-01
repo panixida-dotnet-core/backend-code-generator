@@ -562,7 +562,12 @@ public sealed class GenerationTests
         using var backend = new ScratchBackend();
         const string child = ScratchBackend.DomainDirectory + "/Products/Entities/ProductVariants/ProductVariant.cs";
         backend.Write(child, backend.Read(child).Replace(
-            "public ProductId ProductId { get; private set; }", "private ProductId ProductId { get; set; }",
+            "    public ProductId ProductId { get; private set; }",
+            """
+            #pragma warning disable PDOMAIN003
+                private ProductId ProductId { get; set; }
+            #pragma warning restore PDOMAIN003
+            """,
             StringComparison.Ordinal));
 
         var job = artifact == "ChildReadRepository"
