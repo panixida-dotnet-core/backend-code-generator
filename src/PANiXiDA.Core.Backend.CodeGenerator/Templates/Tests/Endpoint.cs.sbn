@@ -1,0 +1,52 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace {{ test.namespace }};
+
+{{ if test.artifact == "GetDetailsEndpoint"
+    name = "Get" + model.resource + "ById"
+    method = "Get"
+    status = "Status200OK"
+    route = model.route + "/{id:guid}"
+else if test.artifact == "GetListEndpoint"
+    name = "Get" + model.resource + "List"
+    method = "Get"
+    status = "Status200OK"
+    route = model.route
+else if test.artifact == "CreateEndpoint"
+    name = "Create" + model.resource
+    method = "Post"
+    status = "Status201Created"
+    route = model.route
+else if test.artifact == "UpdateEndpoint"
+    name = "Update" + model.resource
+    method = "Put"
+    status = "Status204NoContent"
+    route = model.route + "/{id:guid}"
+else
+    name = "Delete" + model.resource
+    method = "Delete"
+    status = "Status204NoContent"
+    route = model.route + "/{id:guid}"
+end -}}
+public sealed class {{ test.name }}(FunctionalTestFixture fixture) : FunctionalTestBase(fixture)
+{
+    private const string ExpectedRoute = "/{{ route }}";
+
+    [Fact(DisplayName = "Endpoint should expose the expected contract when host starts")]
+    public void Endpoint_Should_ExposeExpectedContract_When_HostStarts()
+    {
+        var routes = Fixture.Services.GetRequiredService<EndpointDataSource>();
+
+        var endpoint = routes.Endpoints.OfType<RouteEndpoint>().Single(candidate =>
+            candidate.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "{{ name }}");
+
+        endpoint.RoutePattern.RawText.ShouldNotBeNull().TrimEnd('/').ShouldEndWith(ExpectedRoute);
+        var methods = endpoint.Metadata.GetMetadata<HttpMethodMetadata>().ShouldNotBeNull().HttpMethods;
+        methods.ShouldBe([HttpMethods.{{ method }}]);
+        endpoint.Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>()
+            .ShouldContain(metadata => metadata.StatusCode == StatusCodes.{{ status }});
+    }
+}

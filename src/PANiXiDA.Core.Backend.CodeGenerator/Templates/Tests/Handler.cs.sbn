@@ -1,0 +1,113 @@
+{{ if test.artifact == "GetDetailsHandler" || test.artifact == "GetListHandler" }}using {{ model.module }}.Application.{{ model.read_feature }}.Abstractions;
+{{ if test.artifact == "GetListHandler" && model.has_search_filter }}using {{ model.module }}.Application.{{ model.feature }}.Common.Filters;
+{{ end }}using {{ test.subject_namespace }};
+{{ else }}using {{ test.subject_namespace }};
+using {{ model.aggregate_domain }}.Abstractions;
+{{ end }}
+namespace {{ test.namespace }};
+
+public sealed class {{ test.name }}
+{
+{{ if test.artifact == "GetDetailsHandler" }}    [Fact(DisplayName = "HandleAsync should return not found when read repository has no match")]
+    public async Task HandleAsync_Should_ReturnNotFound_When_ReadRepositoryHasNoMatch()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var repository = Substitute.For<I{{ model.feature }}ReadRepository>();
+        var query = new Get{{ model.resource }}DetailsQuery({{ if model.child }}Guid.CreateVersion7(), {{ end }}Guid.CreateVersion7());
+        var handler = new {{ test.subject }}(repository);
+
+        var result = await handler.HandleAsync(query, cancellationToken);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Errors.ShouldContain(error => error.Type == ErrorType.NotFound);
+        await repository.Received(1).GetByIdAsync({{ if model.child }}query.ParentId, {{ end }}query.Id, cancellationToken);
+    }
+{{ else if test.artifact == "GetListHandler" }}    [Fact(DisplayName = "HandleAsync should return the page when repository returns it")]
+    public async Task HandleAsync_Should_ReturnThePage_When_RepositoryReturnsIt()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var repository = Substitute.For<I{{ model.feature }}ReadRepository>();
+        var pagination = new PaginationParameters(PageNumber: 2, PageSize: 5);
+        var sorting = SortingParameters.None;
+{{ if model.child }}        var parentId = Guid.CreateVersion7();
+        var parentRepository = Substitute.For<I{{ model.aggregate_feature }}ReadRepository>();
+        parentRepository.ExistsByIdAsync(parentId, cancellationToken).Returns(true);
+{{ end }}{{ if model.has_search_filter }}        var filter = new {{ model.feature }}Filter();
+{{ end }}        var query = new Get{{ model.feature }}ListQuery(
+{{ if model.child }}            ParentId: parentId,
+{{ end }}{{ if model.has_search_filter }}            Filter: filter,
+{{ end }}            PaginationParameters: pagination,
+            SortingParameters: sorting);
+        var page = PaginationResult<{{ model.resource }}ListItemReadModel>.Empty(pagination.PageNumber, pagination.PageSize);
+        repository
+            .GetPagedListAsync(
+{{ if model.child }}                parentId,
+{{ end }}{{ if model.has_search_filter }}                filter,
+{{ end }}                pagination,
+                sorting,
+                cancellationToken)
+            .Returns(page);
+        var handler = new {{ test.subject }}({{ if model.child }}parentRepository, {{ end }}repository);
+
+        var result = await handler.HandleAsync(query, cancellationToken);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.ShouldBeSameAs(page);
+    }
+{{ else if test.artifact == "CreateHandler" && !model.child }}    [Fact(DisplayName = "HandleAsync should add the aggregate only when creation succeeds")]
+    public async Task HandleAsync_Should_AddAggregateOnly_When_CreationSucceeds()
+    {
+        var repository = Substitute.For<I{{ model.aggregate_feature }}Repository>();
+        var command = new Create{{ model.resource }}Command{{ fields = model.create_input_fields
+            with_parent = false
+            with_id = false
+            include "TestArguments.sbn" }};
+        var handler = new {{ test.subject }}(repository);
+
+        var result = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
+
+        if (result.IsSuccess)
+        {
+            repository.Received(1).Add(Arg.Is<global::{{ model.aggregate_domain }}.{{ model.aggregate_resource }}>(
+                aggregate => aggregate.Id.Value == result.Value));
+        }
+        else
+        {
+            repository.DidNotReceive().Add(Arg.Any<global::{{ model.aggregate_domain }}.{{ model.aggregate_resource }}>());
+        }
+    }
+{{ else -}}
+{{ if test.artifact == "CreateHandler"
+    command_name = "Create" + model.resource + "Command"
+    fields = model.create_input_fields
+    has_id = false
+else if test.artifact == "UpdateHandler"
+    command_name = "Update" + model.resource + "Command"
+    fields = model.update_input_fields
+    has_id = true
+else
+    command_name = "Delete" + model.resource + "Command"
+    fields = []
+    has_id = true
+end
+write_method = "Update"
+if test.artifact == "DeleteHandler" && !model.child
+    write_method = "Delete"
+end }}    [Fact(DisplayName = "HandleAsync should reject the command when aggregate is missing")]
+    public async Task HandleAsync_Should_RejectCommand_When_AggregateIsMissing()
+    {
+        var repository = Substitute.For<I{{ model.aggregate_feature }}Repository>();
+        var command = new {{ command_name }}{{ with_parent = model.child
+            with_id = has_id
+            parent_id = "Guid.CreateVersion7()"
+            id_value = "Guid.CreateVersion7()"
+            include "TestArguments.sbn" }};
+        var handler = new {{ test.subject }}(repository);
+
+        var result = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
+
+        result.IsFailure.ShouldBeTrue();
+        repository.DidNotReceive().{{ write_method }}(Arg.Any<global::{{ model.aggregate_domain }}.{{ model.aggregate_resource }}>());
+    }
+{{ end -}}
+}

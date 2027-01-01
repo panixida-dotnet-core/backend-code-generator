@@ -113,10 +113,28 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
                 throw new InvalidOperationException($"Duplicate artifact name '{name}' in the bundled templates.");
             }
 
-            if (name is not ("IRepository" or "Repository"))
+            var supportsChild = name is not ("IRepository" or "Repository");
+            if (supportsChild)
             {
                 var child = artifact with { Name = ChildArtifactPrefix + name, Child = true };
                 catalog.Add(child.Name, child);
+            }
+
+            if (TestArtifact.For(artifact) is { } test)
+            {
+                var mirror = artifact with
+                {
+                    Name = name + "Tests",
+                    RelativePath = outputFile[..^".cs".Length] + "Tests.cs",
+                    SourcePath = $"Tests/{test.Template}.cs.sbn",
+                    Test = test
+                };
+                catalog.Add(mirror.Name, mirror);
+                if (supportsChild)
+                {
+                    var child = mirror with { Name = ChildArtifactPrefix + mirror.Name, Child = true };
+                    catalog.Add(child.Name, child);
+                }
             }
         }
 
@@ -237,6 +255,16 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         }
 
         var name = output.Artifact.Child ? output.Artifact.Name[ChildArtifactPrefix.Length..] : output.Artifact.Name;
+        if (output.Artifact.Test is { } test)
+        {
+            name = test.Subject;
+            if (!HasArtifact(output, name))
+            {
+                throw new InvalidOperationException(
+                    $"'{output.Artifact.Name}' requires '{(output.Artifact.Child ? ChildArtifactPrefix : string.Empty)}{name}' for '{output.Owner}'.");
+            }
+        }
+
         var isReadRepository = name is ReadRepositoryContractArtifactName or ReadRepositoryArtifactName;
         var hasListItemReadModel = isReadRepository && HasArtifact(output, ListItemReadModelArtifactName);
         var usesFilter = hasListItemReadModel
@@ -362,12 +390,10 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         bool required = true,
         ResourceTarget? parent = null)
     {
-        var belongsToParent = (artifact.Layer is ModuleLayer.Application or ModuleLayer.Infrastructure
-            && artifact.RelativePath.StartsWith("Read/", StringComparison.Ordinal))
+        var belongsToParent = IsReadSlice(artifact)
             || artifact.Name is ChildConfigurationName or ChildReadRepositoryContractArtifactName;
         var directoryTarget = (belongsToParent ? parent : null) ?? target;
-        var file = artifact.RelativePath.Replace(ResourcePlaceholder, target.Resource, StringComparison.Ordinal)
-            .Replace(FeaturePlaceholder, target.Feature, StringComparison.Ordinal);
+        var file = ExpandPath(artifact.RelativePath, target.Resource, target.Feature);
 
         if (job.OutputDirectory?.TryGetValue(artifact.Name, out var configuredDirectory) == true)
         {
@@ -376,11 +402,21 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             return repository.ResolvePath(Path.Combine(destination, Path.GetFileName(file)), repository.Root);
         }
 
-        var directory = required
-            ? directoryTarget.DefaultDirectory(artifact.Layer)
-            : directoryTarget.FindDefaultDirectory(artifact.Layer);
+        var directory = artifact.Test is { } test
+            ? directoryTarget.FindTestDirectory(repository.Root, artifact.Layer, test.ProjectSuffix, required)
+            : required
+                ? directoryTarget.DefaultDirectory(artifact.Layer)
+                : directoryTarget.FindDefaultDirectory(artifact.Layer);
         return directory is null ? null : repository.ResolvePath(Path.Combine(directory, file), repository.Root);
     }
+
+    private static string ExpandPath(string path, string resource, string feature) =>
+        path.Replace(ResourcePlaceholder, resource, StringComparison.Ordinal)
+            .Replace(FeaturePlaceholder, feature, StringComparison.Ordinal);
+
+    private static bool IsReadSlice(TemplateArtifact artifact) =>
+        artifact.Layer is ModuleLayer.Application or ModuleLayer.Infrastructure
+        && artifact.RelativePath.StartsWith("Read/", StringComparison.Ordinal);
 
     private static OutputChange? PlanChange(
         RepositoryLayout repository,
@@ -412,7 +448,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         }
 
         var partials = new PartialTemplateLoader(repository, job.Templates);
-        var source = Render(templatePath, model, parsedTemplates, partials);
+        var source = Render(templatePath, model, artifact, parsedTemplates, partials);
         return new OutputChange(path, previous, Encoding.UTF8.GetBytes(source));
     }
 
@@ -455,6 +491,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
     private static string Render(
         string path,
         ResourceModel? model,
+        TemplateArtifact artifact,
         Dictionary<string, Template> templates,
         PartialTemplateLoader partials)
     {
@@ -477,6 +514,10 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             TemplateLoader = partials
         };
         var globals = new ScriptObject { ["model"] = model };
+        if (model is not null && artifact.Test is { } test)
+        {
+            globals["test"] = GetTestModel(artifact, test, model);
+        }
         globals.Import("csharp_argument", (Func<string, bool, string>)CSharpIdentifier.Escape);
         globals.Import("configuration_parameter", (Func<string, string?, string>)WriteConfigurationTypes.GetLambdaParameter);
         context.PushGlobal(globals);
@@ -488,6 +529,29 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         {
             throw new InvalidOperationException($"Could not render template '{path}': {exception.Message}", exception);
         }
+    }
+
+    private static ScriptObject GetTestModel(TemplateArtifact artifact, TestArtifact test, ResourceModel model)
+    {
+        var path = ExpandPath(artifact.RelativePath, model.Resource, model.Feature);
+        var separator = path.LastIndexOf('/');
+        var folders = path[..separator].Replace('/', '.');
+        var feature = IsReadSlice(artifact) ? model.ReadFeature : model.Feature;
+        var layerFolders = artifact.Layer switch
+        {
+            ModuleLayer.Application => feature,
+            ModuleLayer.Infrastructure => $"{ModuleFolder.Persistence}.{ModuleFolder.Features}.{feature}",
+            _ => $"{ModuleFolder.Features}.{feature}"
+        };
+
+        return new ScriptObject
+        {
+            ["namespace"] = $"{model.Module}.{test.ProjectSuffix}.{artifact.Layer}.{layerFolders}.{folders}",
+            ["subject_namespace"] = $"{model.Module}.{artifact.Layer}.{layerFolders}.{folders}",
+            ["name"] = path[(separator + 1)..^".cs".Length],
+            ["subject"] = path[(separator + 1)..^"Tests.cs".Length],
+            ["artifact"] = test.Subject
+        };
     }
 
     private static string GetRelativePath(RepositoryLayout repository, string path) =>

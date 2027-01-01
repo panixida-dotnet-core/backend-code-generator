@@ -1,0 +1,36 @@
+using Microsoft.Extensions.DependencyInjection;
+
+{{ if test.artifact == "ReadRepository" -}}
+using {{ model.module }}.Application.{{ model.read_feature }}.Abstractions;
+{{ else -}}
+using {{ model.aggregate_domain }}.Abstractions;
+{{ end -}}
+
+namespace {{ test.namespace }};
+
+public sealed class {{ test.name }}(IntegrationTestFixture fixture) : IntegrationTestBase(fixture)
+{
+{{ if test.artifact == "ReadRepository" }}    [Fact(DisplayName = "ExistsByIdAsync should return false when row does not exist")]
+    public async Task ExistsByIdAsync_Should_ReturnFalse_When_RowDoesNotExist()
+    {
+        await using var scope = Fixture.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<I{{ model.feature }}ReadRepository>();
+        var id = Guid.CreateVersion7();
+
+        var exists = await repository.ExistsByIdAsync(id, TestContext.Current.CancellationToken);
+
+        exists.ShouldBeFalse();
+    }
+{{ else }}    [Fact(DisplayName = "GetByIdAsync should return no aggregate when row does not exist")]
+    public async Task GetByIdAsync_Should_ReturnNull_When_RowDoesNotExist()
+    {
+        await using var scope = Fixture.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<I{{ model.feature }}Repository>();
+        var id = global::{{ model.domain }}.{{ model.id }}.Create(Guid.CreateVersion7()).Value;
+
+        var aggregate = await repository.GetByIdAsync(id, TestContext.Current.CancellationToken);
+
+        aggregate.ShouldBeNull();
+    }
+{{ end -}}
+}

@@ -166,6 +166,12 @@ With a filter and search fields configured, select `GetRequest` or `ChildGetRequ
 
 Generated endpoint groups require authorization. When selecting `DeleteEndpoint` or `ChildDeleteEndpoint`, include the corresponding `DeleteMapper` or `ChildDeleteMapper`. Create endpoints use the details route when it exists and return HTTP 201 with the created response otherwise.
 
+### Mirrored tests
+
+Append `Tests` to a handler, validator, repository, or endpoint artifact in `generatedFiles`. For example, select `CreateHandlerTests`, `ChildGetDetailsQueryValidatorTests`, `ChildReadRepositoryTests`, or `DeleteEndpointTests`. A test uses the corresponding production artifact from the same generation run or an existing file.
+
+The generator mirrors Application into `UnitTests`, Infrastructure into `IntegrationTests`, and Presentation into `FunctionalTests` under the module's test directory. Use the backend template's test projects with xUnit, Shouldly, NSubstitute, and the integration and functional fixtures. Repository tests use the configured test database with its schema. Endpoint tests check the routes registered by the test host. Extend the generated cases with your business scenarios and write Domain tests for your model by hand.
+
 Review the generated files before committing them to your backend repository.
 
 ## Development
