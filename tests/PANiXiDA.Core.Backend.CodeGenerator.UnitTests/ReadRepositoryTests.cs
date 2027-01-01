@@ -1,9 +1,8 @@
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 
 namespace PANiXiDA.Core.Backend.CodeGenerator.UnitTests;
 
-public sealed partial class ReadRepositoryTests
+public sealed class ReadRepositoryTests
 {
     [Theory(DisplayName = "Generate only supported read operations for aggregates and child entities")]
     [InlineData(true, false)]
@@ -84,9 +83,14 @@ public sealed partial class ReadRepositoryTests
     {
         using var backend = new ScratchBackend();
         var productPath = $"{ScratchBackend.DomainDirectory}/Products/Product.cs";
-        const string variants = ScratchBackend.DomainDirectory + "/Products/Entities/ProductVariants";
-        backend.Write($"{variants}/AlternateProductVariant.cs", ProductVariantNameRegex().Replace(
-            backend.Read($"{variants}/ProductVariant.cs"), "AlternateProductVariant"));
+        const string entities = ScratchBackend.DomainDirectory + "/Products/Entities";
+        foreach (var suffix in new[] { ".cs", "Id.cs" })
+        {
+            var variant = backend.Read($"{entities}/ProductVariants/ProductVariant{suffix}")
+                .Replace("ProductVariant", "AlternateProductVariant", StringComparison.Ordinal);
+            backend.Write($"{entities}/AlternateProductVariants/AlternateProductVariant{suffix}", variant);
+        }
+
         var product = backend.Read(productPath).Replace(
             "    public IReadOnlyCollection<ProductVariant> Variants => _variants.AsReadOnly();",
             """
@@ -96,6 +100,7 @@ public sealed partial class ReadRepositoryTests
                 public IReadOnlyCollection<AlternateProductVariant> AlternateVariants => _alternateVariants.AsReadOnly();
             """,
             StringComparison.Ordinal);
+        product = $"using {ScratchBackend.ModuleName}.Domain.Products.Entities.AlternateProductVariants;\n{product}";
         backend.Write(productPath, product);
         var aggregateFiles = await backend.RunAsync(ScratchBackend.Job("IReadRepository", "ReadRepository", "ReadDbModel"));
         var aggregateRepository = aggregateFiles.Single(file => Path.GetFileName(file.Path) == "ProductsReadRepository.cs");
@@ -218,7 +223,4 @@ public sealed partial class ReadRepositoryTests
         source.ShouldNotContain(".Read.GetDetails;");
         source.ShouldNotContain(".Read.GetList;");
     }
-
-    [GeneratedRegex(@"\bProductVariant\b")]
-    private static partial Regex ProductVariantNameRegex();
 }
