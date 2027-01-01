@@ -447,7 +447,7 @@ public sealed class GenerationTests
             .Replace("Update(string name)", "Update(string name, string[] tags)", StringComparison.Ordinal)
             .Replace("return Result.Success();", "Tags = tags;\n        return Result.Success();", StringComparison.Ordinal));
         var job = ScratchBackend.Job(
-            "Configuration", "IRepository", "ReadDbModel", "DetailsReadModel", "DetailsReadModelMapper",
+            "Configuration", "IRepository", "Repository", "ReadDbModel", "DetailsReadModel", "DetailsReadModelMapper",
             "UpdateCommand", "UpdateCommandValidator", "UpdateHandler");
         var model = job["models"]![0]!.AsObject();
         model["aggregate"] = $"{ScratchBackend.ModuleName}.Domain.Warehouses.Warehouse";
@@ -606,11 +606,11 @@ public sealed class GenerationTests
         (string Feature, string Aggregate, bool UseRepositoryAlias, bool UseConfigurationAlias, bool UseHandlerAlias)[] cases =
         [
             ("Warehouses", "Warehouse", false, false, false),
-            ("Contexts", "DbContext", false, true, false),
-            ("Builders", "PropertyBuilder", false, true, false),
+            ("DbContexts", "DbContext", false, true, false),
+            ("PropertyBuilders", "PropertyBuilder", false, true, false),
             ("Modules", "Module", true, true, true),
             ("Files", "File", true, true, true),
-            ("Inventory", "Inventory", true, true, true),
+            ("Equipment", "Equipment", true, true, true),
             ("Persistences", "Persistence", true, true, false)
         ];
         foreach (var (feature, aggregate, _, _, _) in cases)
@@ -764,7 +764,7 @@ public sealed class GenerationTests
             .Replace("_variants.Find(item => item.Id == id)", "_variants.Find(item => item.Id == @await)", StringComparison.Ordinal));
 
         var warehouseJob = ScratchBackend.Job(
-            "IRepository", "Configuration", "CreateCommand", "CreateCommandValidator", "CreateHandler");
+            "IRepository", "Repository", "Configuration", "CreateCommand", "CreateCommandValidator", "CreateHandler");
         var warehouse = warehouseJob["models"]![0]!.AsObject();
         warehouse["aggregate"] = $"{ScratchBackend.ModuleName}.Domain.Warehouses.Warehouse";
         warehouse["route"] = "warehouses";
@@ -772,7 +772,7 @@ public sealed class GenerationTests
         warehouse["listFields"] = new JsonArray("Id");
         warehouse.Remove("searchFields");
         var productJob = ScratchBackend.Job(
-            "IRepository", "ChildConfiguration", "ChildUpdateCommand", "ChildUpdateCommandValidator", "ChildUpdateHandler");
+            "IRepository", "Repository", "ChildConfiguration", "ChildUpdateCommand", "ChildUpdateCommandValidator", "ChildUpdateHandler");
 
         var files = await backend.RunAsync(warehouseJob, productJob);
         var create = backend.Read(files.Single(file => Path.GetFileName(file.Path) == "CreateWarehouseHandler.cs").Path);

@@ -69,8 +69,9 @@ Check(variantDetails[1] is { DiscountAmount: null, DiscountCurrency: null }, "Va
 
 var productSql = ProductDetailsReadModelMapper.ProjectTo(read.Set<ProductReadDbModel>()).ToQueryString();
 var variantQuery = read.Set<ProductVariantReadDbModel>().Where(variant => variant.ProductId == Guid.Empty);
+const string search = "sku";
 var variantProjection = ProductVariantListItemReadModelMapper.ProjectTo(
-    variantQuery.Where(variant => EF.Functions.ILike(variant.Sku, "%sku%")));
+    variantQuery.Where(variant => EF.Functions.ILike(matchExpression: variant.Sku, pattern: $"%{search.Trim()}%")));
 var variantSql = ProductVariantListItemReadModelSorting.ApplySorting(
         variantProjection, SortingParameters.Descending("Sku"))
     .Skip(2).Take(2).ToQueryString();
