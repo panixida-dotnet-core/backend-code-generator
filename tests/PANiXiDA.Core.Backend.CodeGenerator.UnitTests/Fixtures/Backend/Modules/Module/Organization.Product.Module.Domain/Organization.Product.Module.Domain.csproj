@@ -1,4 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <!-- Mapping tests use primitive inputs and nullable structs. -->
+        <NoWarn>$(NoWarn);PDOMAIN001;PDOMAIN002;PDOMAIN012</NoWarn>
+    </PropertyGroup>
+
     <ItemGroup>
         <PackageReference Include="PANiXiDA.Core.Domain" />
         <PackageReference Include="PANiXiDA.Core.ResultPattern" />

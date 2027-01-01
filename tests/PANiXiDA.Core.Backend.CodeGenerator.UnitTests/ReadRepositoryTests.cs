@@ -88,10 +88,12 @@ public sealed partial class ReadRepositoryTests
         backend.Write($"{variants}/AlternateProductVariant.cs", ProductVariantNameRegex().Replace(
             backend.Read($"{variants}/ProductVariant.cs"), "AlternateProductVariant"));
         var product = backend.Read(productPath).Replace(
-            "public IReadOnlyCollection<ProductVariant> Variants => _variants.AsReadOnly();",
+            "    public IReadOnlyCollection<ProductVariant> Variants => _variants.AsReadOnly();",
             """
-            public IReadOnlyCollection<ProductVariant> Variants => _variants.AsReadOnly();
-                public IReadOnlyCollection<AlternateProductVariant> AlternateVariants => [];
+                private readonly List<AlternateProductVariant> _alternateVariants = [];
+
+                public IReadOnlyCollection<ProductVariant> Variants => _variants.AsReadOnly();
+                public IReadOnlyCollection<AlternateProductVariant> AlternateVariants => _alternateVariants.AsReadOnly();
             """,
             StringComparison.Ordinal);
         backend.Write(productPath, product);
@@ -166,7 +168,7 @@ public sealed partial class ReadRepositoryTests
         using var backend = new ScratchBackend();
         var filters = hasSearchFields ? ScratchBackend.Job("Filter") : ScratchBackend.Job("Filter", "FilterValidator");
         var list = ScratchBackend.Job(
-            "ListItemReadModel", "GetListQuery", "GetListQueryValidator",
+            "IReadRepository", "ListItemReadModel", "GetListQuery", "GetListQueryValidator", "GetListHandler",
             "Endpoints", "GetListEndpoint", "GetListMapper", "ListItemResponse");
         if (hasSearchFields)
         {

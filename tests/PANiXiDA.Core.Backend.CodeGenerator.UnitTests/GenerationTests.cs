@@ -396,7 +396,13 @@ public sealed class GenerationTests
             .Replace("public ProductId ProductId", "public ProductId OwnerId", StringComparison.Ordinal)
             .Replace("productId", "ownerId", StringComparison.Ordinal)
             .Replace("    public ProductSku Sku",
-                "    public string? Product { get; private set; }\n    public string[] Labels { get; private set; } = [];\n    public ProductSku Sku",
+                """
+                    public string? Product { get; private set; }
+                #pragma warning disable PDOMAIN004, PDOMAIN005
+                    public string[] Labels { get; private set; } = [];
+                #pragma warning restore PDOMAIN004, PDOMAIN005
+                    public ProductSku Sku
+                """,
                 StringComparison.Ordinal));
         const string aggregate = ScratchBackend.DomainDirectory + "/Products/Product.cs";
         backend.Write(aggregate, backend.Read(aggregate).Replace("ProductVariant.Create(productId:", "ProductVariant.Create(ownerId:",
@@ -431,7 +437,7 @@ public sealed class GenerationTests
     {
         using var backend = new ScratchBackend();
         const string aggregate = ScratchBackend.DomainDirectory + "/Warehouses/Warehouse.cs";
-        backend.Write(aggregate, backend.Read(aggregate)
+        backend.Write(aggregate, "#pragma warning disable PDOMAIN004, PDOMAIN005\n" + backend.Read(aggregate)
             .Replace("    public string Name", """
                     public string[] Tags { get; private set; } = [];
                     public List<int?>? Thresholds { get; private set; }
@@ -810,7 +816,13 @@ public sealed class GenerationTests
         const string parentDomain = ScratchBackend.ModuleName + ".Domain.Warehouses";
         var source = backend.Read(warehouse).Replace(
             "    public string Name",
-            "    public IReadOnlyCollection<ProductVariant> Variants { get; } = [];\n\n    public string Name",
+            """
+                private readonly List<ProductVariant> _variants = [];
+
+                public IReadOnlyCollection<ProductVariant> Variants => _variants.AsReadOnly();
+
+                public string Name
+            """,
             StringComparison.Ordinal);
         backend.Write(warehouse, $"using {childDomain};\n\n{source}");
         var variant = backend.Read(childSource).Replace(
@@ -861,7 +873,8 @@ public sealed class GenerationTests
     {
         using var backend = new ScratchBackend();
         var files = await backend.RunAsync(ScratchBackend.Job(
-            "Endpoints", "CreateCommand", "CreateEndpoint", "CreateRequest", "CreateResponse", "CreateMapper"));
+            "Endpoints", "IRepository", "CreateCommand", "CreateCommandValidator", "CreateHandler",
+            "CreateEndpoint", "CreateRequest", "CreateResponse", "CreateMapper"));
 
         var endpoint = files.Single(file => Path.GetFileName(file.Path) == "CreateProductEndpoint.cs");
         var source = backend.Read(endpoint.Path);
