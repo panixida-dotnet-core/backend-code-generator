@@ -254,17 +254,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             };
         }
 
-        var name = output.Artifact.Child ? output.Artifact.Name[ChildArtifactPrefix.Length..] : output.Artifact.Name;
-        if (output.Artifact.Test is { } test)
-        {
-            name = test.Subject;
-            if (!HasArtifact(output, name))
-            {
-                throw new InvalidOperationException(
-                    $"'{output.Artifact.Name}' requires '{(output.Artifact.Child ? ChildArtifactPrefix : string.Empty)}{name}' for '{output.Owner}'.");
-            }
-        }
-
+        var name = GetTemplateSubject(output);
         var isReadRepository = name is ReadRepositoryContractArtifactName or ReadRepositoryArtifactName;
         var hasListItemReadModel = isReadRepository && HasArtifact(output, ListItemReadModelArtifactName);
         var usesFilter = hasListItemReadModel
@@ -283,6 +273,23 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
                     .DistinctBy(child => child.Child!.Collection)]
                 : []
         };
+    }
+
+    private string GetTemplateSubject(PlannedArtifact output)
+    {
+        var artifact = output.Artifact;
+        if (artifact.Test is not { } test)
+        {
+            return artifact.Child ? artifact.Name[ChildArtifactPrefix.Length..] : artifact.Name;
+        }
+
+        if (!HasArtifact(output, test.Subject))
+        {
+            var subjectName = artifact.Child ? ChildArtifactPrefix + test.Subject : test.Subject;
+            throw new InvalidOperationException($"'{artifact.Name}' requires '{subjectName}' for '{output.Owner}'.");
+        }
+
+        return test.Subject;
     }
 
     private Dictionary<ResourceTarget, PlannedArtifact>.ValueCollection GetChildArtifacts(PlannedArtifact output, string artifactName)
@@ -402,11 +409,15 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             return repository.ResolvePath(Path.Combine(destination, Path.GetFileName(file)), repository.Root);
         }
 
-        var directory = artifact.Test is { } test
-            ? directoryTarget.TestDirectory(repository.Root, artifact.Layer, test.ProjectSuffix)
-            : required
-                ? directoryTarget.DefaultDirectory(artifact.Layer)
-                : directoryTarget.FindDefaultDirectory(artifact.Layer);
+        if (artifact.Test is { } test)
+        {
+            var testDirectory = directoryTarget.TestDirectory(repository.Root, artifact.Layer, test.ProjectSuffix);
+            return repository.ResolvePath(Path.Combine(testDirectory, file), repository.Root);
+        }
+
+        var directory = required
+            ? directoryTarget.DefaultDirectory(artifact.Layer)
+            : directoryTarget.FindDefaultDirectory(artifact.Layer);
         return directory is null ? null : repository.ResolvePath(Path.Combine(directory, file), repository.Root);
     }
 
