@@ -403,7 +403,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         }
 
         var directory = artifact.Test is { } test
-            ? directoryTarget.FindTestDirectory(repository.Root, artifact.Layer, test.ProjectSuffix, required)
+            ? directoryTarget.TestDirectory(repository.Root, artifact.Layer, test.ProjectSuffix)
             : required
                 ? directoryTarget.DefaultDirectory(artifact.Layer)
                 : directoryTarget.FindDefaultDirectory(artifact.Layer);
@@ -448,7 +448,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         }
 
         var partials = new PartialTemplateLoader(repository, job.Templates);
-        var source = Render(templatePath, model, artifact, parsedTemplates, partials);
+        var source = Render(templatePath, model!, artifact, parsedTemplates, partials);
         return new OutputChange(path, previous, Encoding.UTF8.GetBytes(source));
     }
 
@@ -490,7 +490,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
 
     private static string Render(
         string path,
-        ResourceModel? model,
+        ResourceModel model,
         TemplateArtifact artifact,
         Dictionary<string, Template> templates,
         PartialTemplateLoader partials)
@@ -514,7 +514,7 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             TemplateLoader = partials
         };
         var globals = new ScriptObject { ["model"] = model };
-        if (model is not null && artifact.Test is { } test)
+        if (artifact.Test is { } test)
         {
             globals["test"] = GetTestModel(artifact, test, model);
         }

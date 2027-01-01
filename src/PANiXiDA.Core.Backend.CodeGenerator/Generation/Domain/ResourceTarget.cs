@@ -32,23 +32,16 @@ internal sealed record ResourceTarget(DomainProject Project, string Feature, str
 
     internal string? FindDefaultDirectory(string layer) => GetDefaultDirectory(layer, required: false);
 
-    internal string? FindTestDirectory(string root, string layer, string projectSuffix, bool required)
+    internal string TestDirectory(string root, string layer, string projectSuffix)
     {
         var moduleDirectory = Path.GetDirectoryName(Path.GetDirectoryName(Project.ProjectFile))!;
-        var sourceRoot = Path.Combine(root, "src");
-        var relative = Path.GetRelativePath(sourceRoot, moduleDirectory);
-        if (relative == ".." || relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-        {
-            relative = Path.GetRelativePath(root, moduleDirectory);
-        }
-
+        var relative = Path.GetRelativePath(root, moduleDirectory).Split(Path.DirectorySeparatorChar);
+        var modulePath = Path.Combine(relative[0] == "src" ? relative[1..] : relative);
         var name = $"{Project.Module}.{projectSuffix}";
-        var directory = Path.Combine(root, "tests", relative, name);
+        var directory = Path.Combine(root, "tests", modulePath, name);
         if (!File.Exists(Path.Combine(directory, $"{name}.csproj")))
         {
-            return required
-                ? throw new InvalidOperationException($"Test project '{name}' was not found in '{directory}'.")
-                : null;
+            throw new InvalidOperationException($"Test project '{name}' was not found in '{directory}'.");
         }
 
         return FeatureDirectory(Path.Combine(directory, layer), layer);
