@@ -1,0 +1,5 @@
+{{ if with_parent || with_id || fields.size > 0 }}(
+{{ if with_parent }}            ParentId: {{ parent_id }}{{ if with_id || fields.size > 0 }},
+{{ end }}{{ end }}{{ if with_id }}            Id: {{ id_value }}{{ if fields.size > 0 }},
+{{ end }}{{ end }}{{ for field in fields }}            {{ field.name }}: {{ if field.required_string }}string.Empty{{ else if field.primitive_collection && !field.optional }}[]{{ else }}default{{ end }}{{ if !for.last }},
+{{ end }}{{ end }}){{ else }}(){{ end -}}

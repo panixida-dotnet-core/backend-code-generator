@@ -25,6 +25,13 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
     private const string ChildReadDbModelName = ChildArtifactPrefix + ReadDbModelArtifactName;
     private const string ConfigurationArtifactName = "Configuration";
     private const string ChildConfigurationName = ChildArtifactPrefix + ConfigurationArtifactName;
+    private const string ReadRepositoryArtifactName = "ReadRepository";
+    private const string ReadRepositoryContractArtifactName = "IReadRepository";
+    private const string ChildReadRepositoryArtifactName = ChildArtifactPrefix + ReadRepositoryArtifactName;
+    private const string ChildReadRepositoryContractArtifactName = ChildArtifactPrefix + ReadRepositoryContractArtifactName;
+    private const string DetailsReadModelArtifactName = "DetailsReadModel";
+    private const string ListItemReadModelArtifactName = "ListItemReadModel";
+    private const string FilterArtifactName = "Filter";
 
     private static readonly HashSet<string> s_storageArtifacts =
     [
@@ -106,10 +113,28 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
                 throw new InvalidOperationException($"Duplicate artifact name '{name}' in the bundled templates.");
             }
 
-            if (name is not ("IRepository" or "Repository"))
+            var supportsChild = name is not ("IRepository" or "Repository");
+            if (supportsChild)
             {
                 var child = artifact with { Name = ChildArtifactPrefix + name, Child = true };
                 catalog.Add(child.Name, child);
+            }
+
+            if (TestArtifact.For(artifact) is { } test)
+            {
+                var mirror = artifact with
+                {
+                    Name = name + "Tests",
+                    RelativePath = outputFile[..^".cs".Length] + "Tests.cs",
+                    SourcePath = $"Tests/{test.Template}.cs.sbn",
+                    Test = test
+                };
+                catalog.Add(mirror.Name, mirror);
+                if (supportsChild)
+                {
+                    var child = mirror with { Name = ChildArtifactPrefix + mirror.Name, Child = true };
+                    catalog.Add(child.Name, child);
+                }
             }
         }
 
@@ -229,18 +254,18 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             };
         }
 
-        var name = output.Artifact.Child ? output.Artifact.Name[ChildArtifactPrefix.Length..] : output.Artifact.Name;
-        var isReadRepository = name is "IReadRepository" or "ReadRepository";
-        var hasListItemReadModel = isReadRepository && HasArtifact(output, "ListItemReadModel");
+        var name = GetTemplateSubject(output);
+        var isReadRepository = name is ReadRepositoryContractArtifactName or ReadRepositoryArtifactName;
+        var hasListItemReadModel = isReadRepository && HasArtifact(output, ListItemReadModelArtifactName);
         var usesFilter = hasListItemReadModel
             || name is "GetListQuery" or "GetListQueryValidator" or "GetListHandler" or "GetListEndpoint" or "GetListMapper";
 
         return model with
         {
-            HasDetailsReadModel = isReadRepository && HasArtifact(output, "DetailsReadModel"),
+            HasDetailsReadModel = isReadRepository && HasArtifact(output, DetailsReadModelArtifactName),
             HasListItemReadModel = hasListItemReadModel,
             HasDetailsEndpoint = name == "CreateEndpoint" && HasArtifact(output, "GetDetailsEndpoint"),
-            HasFilter = usesFilter && HasArtifact(output, "Filter"),
+            HasFilter = usesFilter && HasArtifact(output, FilterArtifactName),
             HasFilterValidator = name == "GetListQueryValidator" && HasArtifact(output, "FilterValidator"),
             ChildReadDbModels = output.Artifact.Name == ReadDbModelArtifactName
                 ? [.. GetChildArtifacts(output, ChildReadDbModelName)
@@ -248,6 +273,23 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
                     .DistinctBy(child => child.Child!.Collection)]
                 : []
         };
+    }
+
+    private string GetTemplateSubject(PlannedArtifact output)
+    {
+        var artifact = output.Artifact;
+        if (artifact.Test is not { } test)
+        {
+            return artifact.Child ? artifact.Name[ChildArtifactPrefix.Length..] : artifact.Name;
+        }
+
+        if (!HasArtifact(output, test.Subject))
+        {
+            var subjectName = artifact.Child ? ChildArtifactPrefix + test.Subject : test.Subject;
+            throw new InvalidOperationException($"'{artifact.Name}' requires '{subjectName}' for '{output.Owner}'.");
+        }
+
+        return test.Subject;
     }
 
     private Dictionary<ResourceTarget, PlannedArtifact>.ValueCollection GetChildArtifacts(PlannedArtifact output, string artifactName)
@@ -355,12 +397,10 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         bool required = true,
         ResourceTarget? parent = null)
     {
-        var belongsToParent = (artifact.Layer is ModuleLayer.Application or ModuleLayer.Infrastructure
-            && artifact.RelativePath.StartsWith("Read/", StringComparison.Ordinal))
-            || artifact.Name is ChildConfigurationName or "ChildIReadRepository";
+        var belongsToParent = IsReadSlice(artifact)
+            || artifact.Name is ChildConfigurationName or ChildReadRepositoryContractArtifactName;
         var directoryTarget = (belongsToParent ? parent : null) ?? target;
-        var file = artifact.RelativePath.Replace(ResourcePlaceholder, target.Resource, StringComparison.Ordinal)
-            .Replace(FeaturePlaceholder, target.Feature, StringComparison.Ordinal);
+        var file = ExpandPath(artifact.RelativePath, target.Resource, target.Feature);
 
         if (job.OutputDirectory?.TryGetValue(artifact.Name, out var configuredDirectory) == true)
         {
@@ -369,11 +409,25 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             return repository.ResolvePath(Path.Combine(destination, Path.GetFileName(file)), repository.Root);
         }
 
+        if (artifact.Test is { } test)
+        {
+            var testDirectory = directoryTarget.TestDirectory(repository.Root, artifact.Layer, test.ProjectSuffix);
+            return repository.ResolvePath(Path.Combine(testDirectory, file), repository.Root);
+        }
+
         var directory = required
             ? directoryTarget.DefaultDirectory(artifact.Layer)
             : directoryTarget.FindDefaultDirectory(artifact.Layer);
         return directory is null ? null : repository.ResolvePath(Path.Combine(directory, file), repository.Root);
     }
+
+    private static string ExpandPath(string path, string resource, string feature) =>
+        path.Replace(ResourcePlaceholder, resource, StringComparison.Ordinal)
+            .Replace(FeaturePlaceholder, feature, StringComparison.Ordinal);
+
+    private static bool IsReadSlice(TemplateArtifact artifact) =>
+        artifact.Layer is ModuleLayer.Application or ModuleLayer.Infrastructure
+        && artifact.RelativePath.StartsWith("Read/", StringComparison.Ordinal);
 
     private static OutputChange? PlanChange(
         RepositoryLayout repository,
@@ -405,13 +459,13 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         }
 
         var partials = new PartialTemplateLoader(repository, job.Templates);
-        var source = Render(templatePath, model, parsedTemplates, partials);
+        var source = Render(templatePath, model!, artifact, parsedTemplates, partials);
         return new OutputChange(path, previous, Encoding.UTF8.GetBytes(source));
     }
 
     private static void ValidateBuiltInArtifact(string name, ResourceModel model)
     {
-        if (name == "ChildReadRepository" && (model.HasDetailsReadModel || model.HasListItemReadModel))
+        if (name == ChildReadRepositoryArtifactName && (model.HasDetailsReadModel || model.HasListItemReadModel))
         {
             ValidateChildForeignKey(model);
         }
@@ -447,7 +501,8 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
 
     private static string Render(
         string path,
-        ResourceModel? model,
+        ResourceModel model,
+        TemplateArtifact artifact,
         Dictionary<string, Template> templates,
         PartialTemplateLoader partials)
     {
@@ -470,6 +525,10 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
             TemplateLoader = partials
         };
         var globals = new ScriptObject { ["model"] = model };
+        if (artifact.Test is { } test)
+        {
+            globals["test"] = GetTestModel(artifact, test, model);
+        }
         globals.Import("csharp_argument", (Func<string, bool, string>)CSharpIdentifier.Escape);
         globals.Import("configuration_parameter", (Func<string, string?, string>)WriteConfigurationTypes.GetLambdaParameter);
         context.PushGlobal(globals);
@@ -481,6 +540,29 @@ internal sealed class GenerationPlan(RepositoryLayout repository) : IDisposable
         {
             throw new InvalidOperationException($"Could not render template '{path}': {exception.Message}", exception);
         }
+    }
+
+    private static ScriptObject GetTestModel(TemplateArtifact artifact, TestArtifact test, ResourceModel model)
+    {
+        var path = ExpandPath(artifact.RelativePath, model.Resource, model.Feature);
+        var separator = path.LastIndexOf('/');
+        var folders = path[..separator].Replace('/', '.');
+        var feature = IsReadSlice(artifact) ? model.ReadFeature : model.Feature;
+        var layerFolders = artifact.Layer switch
+        {
+            ModuleLayer.Application => feature,
+            ModuleLayer.Infrastructure => $"{ModuleFolder.Persistence}.{ModuleFolder.Features}.{feature}",
+            _ => $"{ModuleFolder.Features}.{feature}"
+        };
+
+        return new ScriptObject
+        {
+            ["namespace"] = $"{model.Module}.{test.ProjectSuffix}.{artifact.Layer}.{layerFolders}.{folders}",
+            ["subject_namespace"] = $"{model.Module}.{artifact.Layer}.{layerFolders}.{folders}",
+            ["name"] = path[(separator + 1)..^".cs".Length],
+            ["subject"] = path[(separator + 1)..^"Tests.cs".Length],
+            ["artifact"] = test.Subject
+        };
     }
 
     private static string GetRelativePath(RepositoryLayout repository, string path) =>

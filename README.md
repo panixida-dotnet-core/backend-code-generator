@@ -141,7 +141,10 @@ The generated read repository includes each method when its corresponding `Detai
 
 `IReadRepository` and `ReadRepository` generate the aggregate read contract and implementation. Select `ChildIReadRepository` and `ChildReadRepository` to generate a separate pair for each configured child collection. Child contracts go under the aggregate's Application `Abstractions` directory and child implementations go under its Infrastructure `Read` directory. Both repositories use the module's read context and the inherited `Query` for their respective database models. Include the corresponding read database models, projections, mappers, and list sorting artifacts.
 
-When upgrading from a unified repository, regenerate the aggregate and child repository contracts and implementations, plus `ChildGetDetailsHandler` and `ChildGetListHandler`. Remove any obsolete partial repository files after moving manual changes.
+For `Product.Variants`, set `children[].collection` to `Variants` and declare
+`ProductVariant` under `Domain/Products/Entities/ProductVariants`. The child
+read artifacts generate `IProductVariantsReadRepository` and
+`ProductVariantsReadRepository` in the `Products` slice.
 
 Child read use cases, projections, and mappers live under the aggregate feature. `ChildReadDbModel` derives from `ReadDbModel<Guid>` and exposes a reference navigation to the aggregate read model, such as `Product`. EF uses the inherited `Id` as the primary key and pairs `Product` with `ProductId` by convention. The generator adds `[ForeignKey]` when the CLR foreign key does not match the navigation convention. Child queries filter by the parent foreign key and, for details, the child ID. Child list handlers use the aggregate read repository to return 404 when the parent is missing, then read the page through the child repository. List repositories apply search, sorting, and pagination in the database.
 
@@ -162,6 +165,12 @@ Set `searchFields` on each aggregate or `children` entry to choose which propert
 With a filter and search fields configured, select `GetRequest` or `ChildGetRequest` for the corresponding list. These artifacts generate request records with an optional `Search` property that Minimal APIs bind through `[AsParameters]`. The list mapper maps the request to the query's filter. Before sorting and pagination, the repository uses PostgreSQL `ILIKE` with `%{Search.Trim()}%` across the selected fields. Percent signs and underscores follow PostgreSQL pattern matching rules. When enabling or disabling search in generated code, regenerate the filter, request, endpoint, mapper, query, validator, handler, and the corresponding read repository contract and implementation.
 
 Generated endpoint groups require authorization. When selecting `DeleteEndpoint` or `ChildDeleteEndpoint`, include the corresponding `DeleteMapper` or `ChildDeleteMapper`. Create endpoints use the details route when it exists and return HTTP 201 with the created response otherwise.
+
+### Mirrored tests
+
+Append `Tests` to a handler, validator, repository, or endpoint artifact in `generatedFiles`. For example, select `CreateHandlerTests`, `ChildGetDetailsQueryValidatorTests`, `ChildReadRepositoryTests`, or `DeleteEndpointTests`. A test uses the corresponding production artifact from the same generation run or an existing file.
+
+The generator mirrors Application into `UnitTests`, Infrastructure into `IntegrationTests`, and Presentation into `FunctionalTests` under the module's test directory. Use the backend template's test projects with xUnit, Shouldly, NSubstitute, and the integration and functional fixtures. Repository tests use the configured test database with its schema. Endpoint tests check the routes registered by the test host. Extend the generated cases with your business scenarios and write Domain tests for your model by hand.
 
 Review the generated files before committing them to your backend repository.
 

@@ -36,6 +36,7 @@ internal sealed record ResourceModel(
     public string ReadRepositoryParameter => GetReadRepositoryParameter(Feature);
 
     public string AggregateReadRepositoryParameter => GetReadRepositoryParameter(AggregateFeature);
+
     public string ReadRepositoryLambdaParameter
     {
         get
@@ -64,6 +65,7 @@ internal sealed record ResourceModel(
     public bool HasDetailsReadModel { get; init; }
 
     public bool HasListItemReadModel { get; init; }
+
     public bool HasDetailsEndpoint { get; init; }
 
     public bool HasFilter { get; init; }

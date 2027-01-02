@@ -128,6 +128,7 @@ public sealed class GenerationTests
         variantRepository.ShouldContain(".FirstOrDefaultAsync(cancellationToken)");
         variantRepository.ShouldContain("Query.Where(productVariant => productVariant.ProductId == parentId)");
         variantRepository.ShouldContain("GetPagedResultAsync<");
+        variantRepository.ShouldContain("ProductVariantListItemReadModelMapper,");
         variantRepository.ShouldContain("ProductVariantListItemReadModelSorting>(");
         variantRepository.ShouldNotContain("_readDbContext");
         variantRepository.ShouldNotContain("LongCountAsync(");
@@ -173,8 +174,8 @@ public sealed class GenerationTests
         code.ShouldContain(source => source.Contains("public sealed record ProductsFilter(string? Search = null) : IFilter;", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("public sealed class ProductsFilterValidator : AbstractValidator<ProductsFilter>;", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains(".SetValidator(new ProductsFilterValidator())", StringComparison.Ordinal));
-        ReadGenerated("GetProductsRequest.cs").ShouldContain("public sealed record GetProductsRequest(string? Search = null);");
-        ReadGenerated("GetProductVariantsRequest.cs").ShouldContain("public sealed record GetProductVariantsRequest(string? Search = null);");
+        ReadGenerated("GetProductsRequest.cs").ShouldContain("internal sealed record GetProductsRequest(string? Search = null);");
+        ReadGenerated("GetProductVariantsRequest.cs").ShouldContain("internal sealed record GetProductVariantsRequest(string? Search = null);");
         code.ShouldContain(source => source.Contains("[AsParameters] GetProductsRequest request,", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("[AsParameters] GetProductVariantsRequest request,", StringComparison.Ordinal));
         code.ShouldContain(source => source.Contains("[MapPropertyFromSource(nameof(GetProductsListQuery.Filter))]",
@@ -189,6 +190,7 @@ public sealed class GenerationTests
             && source.Contains("matchExpression: productVariant.Sku", StringComparison.Ordinal)
             && !source.Contains("Variants = parent.Variants", StringComparison.Ordinal));
         var productsRepository = ReadGenerated("ProductsReadRepository.cs");
+        productsRepository.ShouldNotContain("ProductVariantListItemReadModelMapper");
         productsRepository.ShouldNotContain("matchExpression: product.Kind");
         productsRepository.ShouldContain("query = query.Where(product =>");
         variantRepository.ShouldContain("query = query.Where(productVariant =>");
@@ -394,7 +396,13 @@ public sealed class GenerationTests
             .Replace("public ProductId ProductId", "public ProductId OwnerId", StringComparison.Ordinal)
             .Replace("productId", "ownerId", StringComparison.Ordinal)
             .Replace("    public ProductSku Sku",
-                "    public string? Product { get; private set; }\n    public string[] Labels { get; private set; } = [];\n    public ProductSku Sku",
+                """
+                    public string? Product { get; private set; }
+                #pragma warning disable PDOMAIN004, PDOMAIN005
+                    public string[] Labels { get; private set; } = [];
+                #pragma warning restore PDOMAIN004, PDOMAIN005
+                    public ProductSku Sku
+                """,
                 StringComparison.Ordinal));
         const string aggregate = ScratchBackend.DomainDirectory + "/Products/Product.cs";
         backend.Write(aggregate, backend.Read(aggregate).Replace("ProductVariant.Create(productId:", "ProductVariant.Create(ownerId:",
@@ -429,7 +437,7 @@ public sealed class GenerationTests
     {
         using var backend = new ScratchBackend();
         const string aggregate = ScratchBackend.DomainDirectory + "/Warehouses/Warehouse.cs";
-        backend.Write(aggregate, backend.Read(aggregate)
+        backend.Write(aggregate, "#pragma warning disable PDOMAIN004, PDOMAIN005\n" + backend.Read(aggregate)
             .Replace("    public string Name", """
                     public string[] Tags { get; private set; } = [];
                     public List<int?>? Thresholds { get; private set; }
@@ -439,7 +447,8 @@ public sealed class GenerationTests
             .Replace("Update(string name)", "Update(string name, string[] tags)", StringComparison.Ordinal)
             .Replace("return Result.Success();", "Tags = tags;\n        return Result.Success();", StringComparison.Ordinal));
         var job = ScratchBackend.Job(
-            "Configuration", "IRepository", "ReadDbModel", "DetailsReadModel", "DetailsReadModelMapper", "UpdateCommand", "UpdateHandler");
+            "Configuration", "IRepository", "Repository", "ReadDbModel", "DetailsReadModel", "DetailsReadModelMapper",
+            "UpdateCommand", "UpdateCommandValidator", "UpdateHandler");
         var model = job["models"]![0]!.AsObject();
         model["aggregate"] = $"{ScratchBackend.ModuleName}.Domain.Warehouses.Warehouse";
         model["route"] = "warehouses";
@@ -553,7 +562,12 @@ public sealed class GenerationTests
         using var backend = new ScratchBackend();
         const string child = ScratchBackend.DomainDirectory + "/Products/Entities/ProductVariants/ProductVariant.cs";
         backend.Write(child, backend.Read(child).Replace(
-            "public ProductId ProductId { get; private set; }", "private ProductId ProductId { get; set; }",
+            "    public ProductId ProductId { get; private set; }",
+            """
+            #pragma warning disable PDOMAIN003
+                private ProductId ProductId { get; set; }
+            #pragma warning restore PDOMAIN003
+            """,
             StringComparison.Ordinal));
 
         var job = artifact == "ChildReadRepository"
@@ -590,17 +604,18 @@ public sealed class GenerationTests
     {
         using var backend = new ScratchBackend();
         var job = ScratchBackend.Job("IRepository", "Repository", "Configuration",
-            "CreateCommand", "CreateHandler", "UpdateCommand", "UpdateHandler");
+            "CreateCommand", "CreateCommandValidator", "CreateHandler",
+            "UpdateCommand", "UpdateCommandValidator", "UpdateHandler");
         var models = job["models"]!.AsArray();
         models.Clear();
         (string Feature, string Aggregate, bool UseRepositoryAlias, bool UseConfigurationAlias, bool UseHandlerAlias)[] cases =
         [
             ("Warehouses", "Warehouse", false, false, false),
-            ("Contexts", "DbContext", false, true, false),
-            ("Builders", "PropertyBuilder", false, true, false),
+            ("DbContexts", "DbContext", false, true, false),
+            ("PropertyBuilders", "PropertyBuilder", false, true, false),
             ("Modules", "Module", true, true, true),
             ("Files", "File", true, true, true),
-            ("Inventory", "Inventory", true, true, true),
+            ("Equipment", "Equipment", true, true, true),
             ("Persistences", "Persistence", true, true, false)
         ];
         foreach (var (feature, aggregate, _, _, _) in cases)
@@ -753,14 +768,16 @@ public sealed class GenerationTests
                 $"UpdateVariant(global::{childNamespace}.ProductVariantId @await", StringComparison.Ordinal)
             .Replace("_variants.Find(item => item.Id == id)", "_variants.Find(item => item.Id == @await)", StringComparison.Ordinal));
 
-        var warehouseJob = ScratchBackend.Job("IRepository", "Configuration", "CreateCommand", "CreateHandler");
+        var warehouseJob = ScratchBackend.Job(
+            "IRepository", "Repository", "Configuration", "CreateCommand", "CreateCommandValidator", "CreateHandler");
         var warehouse = warehouseJob["models"]![0]!.AsObject();
         warehouse["aggregate"] = $"{ScratchBackend.ModuleName}.Domain.Warehouses.Warehouse";
         warehouse["route"] = "warehouses";
         warehouse["detailsFields"] = new JsonArray("Id");
         warehouse["listFields"] = new JsonArray("Id");
         warehouse.Remove("searchFields");
-        var productJob = ScratchBackend.Job("IRepository", "ChildConfiguration", "ChildUpdateCommand", "ChildUpdateHandler");
+        var productJob = ScratchBackend.Job(
+            "IRepository", "Repository", "ChildConfiguration", "ChildUpdateCommand", "ChildUpdateCommandValidator", "ChildUpdateHandler");
 
         var files = await backend.RunAsync(warehouseJob, productJob);
         var create = backend.Read(files.Single(file => Path.GetFileName(file.Path) == "CreateWarehouseHandler.cs").Path);
@@ -808,7 +825,13 @@ public sealed class GenerationTests
         const string parentDomain = ScratchBackend.ModuleName + ".Domain.Warehouses";
         var source = backend.Read(warehouse).Replace(
             "    public string Name",
-            "    public IReadOnlyCollection<ProductVariant> Variants { get; } = [];\n\n    public string Name",
+            """
+                private readonly List<ProductVariant> _variants = [];
+
+                public IReadOnlyCollection<ProductVariant> Variants => _variants.AsReadOnly();
+
+                public string Name
+            """,
             StringComparison.Ordinal);
         backend.Write(warehouse, $"using {childDomain};\n\n{source}");
         var variant = backend.Read(childSource).Replace(
@@ -859,7 +882,8 @@ public sealed class GenerationTests
     {
         using var backend = new ScratchBackend();
         var files = await backend.RunAsync(ScratchBackend.Job(
-            "Endpoints", "CreateCommand", "CreateEndpoint", "CreateRequest", "CreateResponse", "CreateMapper"));
+            "Endpoints", "IRepository", "CreateCommand", "CreateCommandValidator", "CreateHandler",
+            "CreateEndpoint", "CreateRequest", "CreateResponse", "CreateMapper"));
 
         var endpoint = files.Single(file => Path.GetFileName(file.Path) == "CreateProductEndpoint.cs");
         var source = backend.Read(endpoint.Path);

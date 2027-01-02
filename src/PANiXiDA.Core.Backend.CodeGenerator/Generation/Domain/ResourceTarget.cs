@@ -32,6 +32,21 @@ internal sealed record ResourceTarget(DomainProject Project, string Feature, str
 
     internal string? FindDefaultDirectory(string layer) => GetDefaultDirectory(layer, required: false);
 
+    internal string TestDirectory(string root, string layer, string projectSuffix)
+    {
+        var moduleDirectory = Path.GetDirectoryName(Path.GetDirectoryName(Project.ProjectFile))!;
+        var relative = Path.GetRelativePath(root, moduleDirectory).Split(Path.DirectorySeparatorChar);
+        var modulePath = Path.Combine(relative[0] == "src" ? relative[1..] : relative);
+        var name = $"{Project.Module}.{projectSuffix}";
+        var directory = Path.Combine(root, "tests", modulePath, name);
+        if (!File.Exists(Path.Combine(directory, $"{name}.csproj")))
+        {
+            throw new InvalidOperationException($"Test project '{name}' was not found in '{directory}'.");
+        }
+
+        return FeatureDirectory(Path.Combine(directory, layer), layer);
+    }
+
     internal string ExpandOutputDirectory(string directory) =>
         directory.Replace("{Module}", Project.Module, StringComparison.Ordinal)
             .Replace("{ModuleName}", Project.ModuleName, StringComparison.Ordinal)
@@ -64,13 +79,14 @@ internal sealed record ResourceTarget(DomainProject Project, string Feature, str
                 : null;
         }
 
-        return layer switch
-        {
-            ModuleLayer.Application => Path.Combine(projectDirectory, Feature),
-            ModuleLayer.Infrastructure => Path.Combine(
-                projectDirectory, ModuleFolder.Persistence, ModuleFolder.Features, Feature),
-            ModuleLayer.Presentation => Path.Combine(projectDirectory, ModuleFolder.Features, Feature),
-            _ => throw new InvalidOperationException($"Unknown template layer '{layer}'.")
-        };
+        return FeatureDirectory(projectDirectory, layer);
     }
+
+    private string FeatureDirectory(string projectDirectory, string layer) => layer switch
+    {
+        ModuleLayer.Application => Path.Combine(projectDirectory, Feature),
+        ModuleLayer.Infrastructure => Path.Combine(projectDirectory, ModuleFolder.Persistence, ModuleFolder.Features, Feature),
+        ModuleLayer.Presentation => Path.Combine(projectDirectory, ModuleFolder.Features, Feature),
+        _ => throw new InvalidOperationException($"Unknown template layer '{layer}'.")
+    };
 }

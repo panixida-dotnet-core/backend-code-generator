@@ -1,0 +1,82 @@
+using Microsoft.Extensions.DependencyInjection;
+
+{{ if test.artifact == "ReadRepository" -}}
+using {{ model.module }}.Application.{{ model.read_feature }}.Abstractions;
+{{ if model.has_search_filter }}using {{ model.module }}.Application.{{ model.feature }}.Common.Filters;
+{{ end -}}
+{{ else -}}
+using {{ model.aggregate_domain }}.Abstractions;
+{{ end -}}
+
+namespace {{ test.namespace }};
+
+public sealed class {{ test.name }}(IntegrationTestFixture fixture) : IntegrationTestBase(fixture)
+{
+{{ if test.artifact == "ReadRepository" }}    [Fact(DisplayName = "ExistsByIdAsync should return false when row does not exist")]
+    public async Task ExistsByIdAsync_Should_ReturnFalse_When_RowDoesNotExist()
+    {
+        await using var scope = Fixture.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<I{{ model.feature }}ReadRepository>();
+        var id = Guid.CreateVersion7();
+
+        var exists = await repository.ExistsByIdAsync(id, TestContext.Current.CancellationToken);
+
+        exists.ShouldBeFalse();
+    }
+
+    [Fact(DisplayName = "AnyAsync should return false when the table is empty")]
+    public async Task AnyAsync_Should_ReturnFalse_When_TheTableIsEmpty()
+    {
+        await using var scope = Fixture.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<I{{ model.feature }}ReadRepository>();
+
+        var hasRows = await repository.AnyAsync(TestContext.Current.CancellationToken);
+
+        hasRows.ShouldBeFalse();
+    }
+{{ if model.has_details_read_model }}
+    [Fact(DisplayName = "GetByIdAsync should return null when row does not exist")]
+    public async Task GetByIdAsync_Should_ReturnNull_When_RowDoesNotExist()
+    {
+        await using var scope = Fixture.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<I{{ model.feature }}ReadRepository>();
+        var id = Guid.CreateVersion7();
+
+        var item = await repository.GetByIdAsync(
+{{ if model.child }}            parentId: Guid.CreateVersion7(),
+{{ end }}            id: id,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        item.ShouldBeNull();
+    }
+{{ end }}{{ if model.has_list_item_read_model }}
+    [Fact(DisplayName = "GetPagedListAsync should return an empty page when no rows match")]
+    public async Task GetPagedListAsync_Should_ReturnAnEmptyPage_When_NoRowsMatch()
+    {
+        await using var scope = Fixture.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<I{{ model.feature }}ReadRepository>();
+
+        var page = await repository.GetPagedListAsync(
+{{ if model.child }}            parentId: Guid.CreateVersion7(),
+{{ end }}{{ if model.has_search_filter }}            filter: new {{ model.feature }}Filter(),
+{{ end }}            paginationParameters: new PaginationParameters(),
+            sortingParameters: SortingParameters.None,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        page.Items.ShouldBeEmpty();
+        page.TotalCount.ShouldBe(0);
+    }
+{{ end -}}
+{{ else }}    [Fact(DisplayName = "GetByIdAsync should return no aggregate when row does not exist")]
+    public async Task GetByIdAsync_Should_ReturnNull_When_RowDoesNotExist()
+    {
+        await using var scope = Fixture.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<I{{ model.feature }}Repository>();
+        var id = global::{{ model.domain }}.{{ model.id }}.Create(Guid.CreateVersion7()).Value;
+
+        var aggregate = await repository.GetByIdAsync(id, TestContext.Current.CancellationToken);
+
+        aggregate.ShouldBeNull();
+    }
+{{ end -}}
+}

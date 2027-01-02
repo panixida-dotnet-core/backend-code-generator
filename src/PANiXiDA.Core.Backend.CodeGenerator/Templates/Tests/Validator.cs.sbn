@@ -1,0 +1,101 @@
+{{ if test.artifact == "GetListQueryValidator" && model.has_search_filter -}}
+using {{ model.module }}.Application.{{ model.feature }}.Common.Filters;
+
+{{ end -}}
+using {{ test.subject_namespace }};
+
+namespace {{ test.namespace }};
+
+public sealed class {{ test.name }}
+{
+{{ if test.artifact == "FilterValidator" }}    [Fact(DisplayName = "Validate should accept the filter when filter is empty")]
+    public void Validate_Should_AcceptFilter_When_FilterIsEmpty()
+    {
+        var validator = new {{ test.subject }}();
+        var filter = new {{ model.feature }}Filter();
+
+        var result = validator.Validate(filter);
+
+        result.IsValid.ShouldBeTrue();
+    }
+{{ else if test.artifact == "GetListQueryValidator" }}    [Fact(DisplayName = "Validate should reject pagination when page number is zero")]
+    public void Validate_Should_RejectPagination_When_PageNumberIsZero()
+    {
+        var validator = new {{ test.subject }}();
+        var query = new Get{{ model.feature }}ListQuery(
+{{ if model.child }}            ParentId: Guid.CreateVersion7(),
+{{ end }}{{ if model.has_search_filter }}            Filter: new {{ model.feature }}Filter(),
+{{ end }}            PaginationParameters: new PaginationParameters(PageNumber: 0),
+            SortingParameters: SortingParameters.None);
+
+        var result = validator.Validate(query);
+
+        result.Errors.ShouldContain(error => error.PropertyName == "PaginationParameters.PageNumber");
+    }
+{{ else if test.artifact == "CreateCommandValidator" && !model.child -}}
+{{ if model.create_validation_fields.size == 0 }}    [Fact(DisplayName = "Validate should accept the command when no rules are configured")]
+    public void Validate_Should_AcceptCommand_When_NoRulesAreConfigured()
+    {
+        var validator = new {{ test.subject }}();
+        var command = new Create{{ model.resource }}Command{{ fields = model.create_input_fields
+            with_parent = false
+            with_id = false
+            include "TestArguments.sbn" }};
+
+        var result = validator.Validate(command);
+
+        result.IsValid.ShouldBeTrue();
+    }
+{{ else }}    [Fact(DisplayName = "CreateDescriptor should include command fields when validation is configured")]
+    public void CreateDescriptor_Should_IncludeFields_When_ValidationIsConfigured()
+    {
+        var validator = new {{ test.subject }}();
+        string[] expected =
+        [
+{{ for field in model.create_validation_fields }}            nameof(Create{{ model.resource }}Command.{{ field.name }}),
+{{ end }}        ];
+
+        var fields = validator.CreateDescriptor().GetMembersWithValidators().Select(group => group.Key);
+
+        fields.ShouldBe(expected, ignoreOrder: true);
+    }
+{{ end -}}
+{{ else -}}
+{{ fields = []
+   has_id = true
+   if test.artifact == "GetDetailsQueryValidator"
+       request = "Get" + model.resource + "DetailsQuery"
+   else if test.artifact == "DeleteCommandValidator"
+       request = "Delete" + model.resource + "Command"
+   else if test.artifact == "UpdateCommandValidator"
+       request = "Update" + model.resource + "Command"
+       fields = model.update_input_fields
+   else
+       request = "Create" + model.resource + "Command"
+       fields = model.create_input_fields
+       has_id = false
+   end
+   id_property = "Id"
+   if model.child
+       id_property = "ParentId"
+   end }}    [Fact(DisplayName = "Validate should check the {{ if model.child }}parent {{ end }}identifier when identifier is empty")]
+    public void Validate_Should_Check{{ id_property }}_When_IdentifierIsEmpty()
+    {
+        var validator = new {{ test.subject }}();
+        var request = new {{ request }}{{ with_parent = model.child
+            with_id = has_id
+            parent_id = "Guid.Empty"
+            id_value = "Guid.Empty"
+            if model.child
+                id_value = "Guid.CreateVersion7()"
+            end
+            include "TestArguments.sbn" }};
+{{ if !model.child }}        var expected = global::{{ model.domain }}.{{ model.id }}.Create(Guid.Empty).IsSuccess;
+{{ end }}
+        var result = FluentValidation.DefaultValidatorExtensions.Validate(
+            validator, request, options => options.IncludeProperties(nameof(request.{{ id_property }})));
+
+        result.IsValid.ShouldBe({{ if model.child }}false{{ else }}expected{{ end }});
+    }
+{{ end -}}
+}
